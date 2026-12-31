@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { photoUrl, type EventItem } from "../api";
 
 // Sober solid colours for events with no photo, or a photo file that
@@ -37,21 +37,52 @@ export function EventCoverPlaceholder({
 
 // Cover photo with a fallback chain: if the first photo fails to
 // load, try the next one, and if none load, show the placeholder.
+// The solid placeholder stays behind the image and the image only
+// becomes visible after it has loaded, so a missing file or an old
+// database path can never flash a broken-image icon or alt text.
 export default function EventCover({ event }: { event: EventItem }) {
   const [index, setIndex] = useState(0);
+  const [loadedSrc, setLoadedSrc] = useState("");
   const photo = event.photos[index];
+  const src = photo ? photoUrl(photo.url) : "";
+
+  useEffect(() => {
+    setIndex(0);
+    setLoadedSrc("");
+  }, [event.id]);
+
   if (!photo) {
     return (
       <EventCoverPlaceholder title={event.title} categoryName={event.category.name} />
     );
   }
+
   return (
-    <img
-      className="event-photo"
-      src={photoUrl(photo.url)}
-      alt={event.title}
-      loading="lazy"
-      onError={() => setIndex((i) => i + 1)}
-    />
+    <span className="event-cover-wrap">
+      <EventCoverPlaceholder
+        title={event.title}
+        categoryName={event.category.name}
+        className="event-photo placeholder event-cover-fallback"
+      />
+      <img
+        key={`${photo.id}-${src}`}
+        className={`event-photo event-cover-image${loadedSrc === src ? " is-loaded" : ""}`}
+        src={src}
+        alt=""
+        loading="lazy"
+        onLoad={(e) => {
+          if (e.currentTarget.naturalWidth > 0) {
+            setLoadedSrc(src);
+          } else {
+            setLoadedSrc("");
+            setIndex((i) => i + 1);
+          }
+        }}
+        onError={() => {
+          setLoadedSrc("");
+          setIndex((i) => i + 1);
+        }}
+      />
+    </span>
   );
 }
