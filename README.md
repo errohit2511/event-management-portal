@@ -82,6 +82,12 @@ The portal has two separate areas, like a real product:
   delete which needs explicit confirmation (`confirm=true`, sent by
   the UI only after a confirmation dialog). Permanent delete also
   removes the uploaded photo files.
+- **Event photos**: seed events carry cover photos from
+  `backend/seed-assets`, uploads are served from `backend/uploads`.
+  Running the seed again also repairs seed photo paths on an older
+  database. An event with no photo, or a photo file that is
+  missing, shows a solid colour cover with the first letter of the
+  title and its category instead of a broken image.
 - **Audit log**: every important action is recorded: login,
   signup, event create, edit, publish, unpublish, delete, restore,
   category add, edit and delete, user add, edit, role change and
@@ -90,10 +96,14 @@ The portal has two separate areas, like a real product:
   it was, the old and new value where that matters, IP address,
   browser and time. The admin sidebar has an Audit menu with sub
   menus for All activity, Events, Users, Categories, Roles and
-  Login, plus search, action and date filters. Only admins can
+  Login, plus search, action and date filters. A signup shows in
+  both Users and Login, because a new account is a user being
+  created. Only admins can
   see it, and writing the audit record never blocks the real work.
 - **Admin dashboard** — stats cards (total / published / not
-  published / deleted events, categories, users), recent events,
+  published / deleted events, categories, users) that open the
+  matching list when clicked, with the same filter the number
+  counted, recent events,
   and an All Events page with user info, media info and a
   Published / Not published filter. Soft-deleted events can be
   restored. On the Users page an admin can add a user, edit a name
@@ -105,8 +115,13 @@ The portal has two separate areas, like a real product:
   stops working and they sign in again with the new role.
 - **Nested categories** — categories live on a separate dashboard
   page and can be nested inside other categories (self-relation in
-  the database, tree built in one query). Admins can add, edit and
-  delete them from that page. Editing can rename a category or move
+  the database, tree built in one query). Every row in the tree,
+  top level or nested, has Add subcategory, Edit and Delete. The
+  parent list in the form comes from the categories already
+  created, nested ones included, and the form shows where the new
+  category will sit before you save. Deleting asks first and says
+  how many nested categories and events are inside; a category
+  whose subtree has events cannot be deleted. Editing can rename a category or move
   it under another parent, and the API refuses a move that would put
   a category inside itself or inside its own nested category.
 - **Validations everywhere** — zod schemas on every write API,
