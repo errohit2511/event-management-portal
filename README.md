@@ -102,63 +102,136 @@ The portal has two separate areas, like a real product:
 
 ## Setup
 
-Prerequisites: Node.js 18+ and Docker (for PostgreSQL), or any local
-PostgreSQL instance.
+Follow these steps in order. The backend and the frontend run in
+**two separate terminals**, and both terminals must stay open while
+you use the portal.
 
-### 1. Start the database
+**Prerequisites**
 
-Run this from the project root (the folder with `docker-compose.yml`):
+- Node.js 18 or newer (with npm)
+- Docker, for PostgreSQL — or any local PostgreSQL instance
+- Git (only if you are cloning the repository)
+
+### Step 1 — Start the database
+
+Run this from the project root, the folder that contains
+`docker-compose.yml`:
 
 ```bash
 docker compose up -d
 ```
 
-PostgreSQL starts on `localhost:5432`
-(user / password / database: `eventportal` / `eventportal` / `eventportal`).
+**What it does:** downloads and starts a PostgreSQL database in
+Docker, in the background. The database listens on
+`localhost:5432`, with user `eventportal`, password `eventportal`
+and database name `eventportal`. These are exactly the values in
+`backend/.env.example`, so nothing needs changing.
 
-> No Docker? Create a database in your local PostgreSQL and put its
-> connection string in `backend/.env` instead.
+> **No Docker?** Create a database in your local PostgreSQL, then
+> put its connection string in `backend/.env` as `DATABASE_URL`
+> (step 2) instead of the default one.
 
-### 2. Backend
+### Step 2 — Run the backend server
+
+Open a terminal in the project root and run these commands **one by
+one, in this order**. Do not skip any of them.
 
 ```bash
 cd backend
-cp .env.example .env        # adjust DATABASE_URL / JWT_SECRET if needed
+cp .env.example .env
 npm install
-npx prisma generate                   # generates the Prisma client (required before seed/dev)
-npx prisma migrate dev --name init   # creates the tables
-npm run seed                          # demo users, categories, events
-npm run dev                           # API on http://localhost:4000
+npx prisma generate
+npx prisma migrate dev --name init
+npm run seed
+npm run dev
 ```
 
-### 3. Frontend (new terminal)
+What each command does:
+
+| Command | What it does |
+|---------|--------------|
+| `cd backend` | Moves into the backend folder. Every command below runs from here. |
+| `cp .env.example .env` | Creates your settings file `backend/.env` (database connection, JWT secret, port). **Without this file the server refuses to start** and stops with `Missing DATABASE_URL`. On Windows Command Prompt use `copy .env.example .env` instead. |
+| `npm install` | Downloads all the backend libraries (Express, Prisma, Socket.IO and the rest). Takes a minute the first time. |
+| `npx prisma generate` | Builds the Prisma client, the code the backend uses to talk to the database. **If you skip this step, both `npm run seed` and `npm run dev` fail** with "@prisma/client did not initialize yet". |
+| `npx prisma migrate dev --name init` | Creates the database tables (users, categories, events, event photos). |
+| `npm run seed` | Fills the database with the demo accounts, categories and events listed below. Login will not work until this has run. |
+| `npm run dev` | Starts the backend API server on **http://localhost:4000**. Keep this terminal open — closing it stops the backend. |
+
+Two things that can go wrong here:
+
+- **Drift error on migrate:** if the database already exists from an
+  earlier run, `prisma migrate dev` may complain that the schema is
+  not in sync with the migration history. In that case run
+  `npx prisma db push` instead — it syncs the tables directly —
+  then continue with `npm run seed`.
+- **`EADDRINUSE: address already in use :::4000`:** an older copy
+  of the backend is already running on port 4000. Close that old
+  terminal, or find and stop the process: on Windows
+  `netstat -ano | findstr :4000` shows the process id, then
+  `taskkill /PID <id> /F` stops it (in Git Bash write
+  `taskkill //PID <id> //F`). On macOS/Linux use `lsof -i :4000`.
+  Then run `npm run dev` again.
+
+### Step 3 — Run the frontend
+
+Open a **second, new terminal** in the project root (leave the
+backend terminal running) and run:
 
 ```bash
 cd frontend
+cp .env.example .env
 npm install
-npm run dev                 # UI on http://localhost:5173
+npm run dev
 ```
 
-### 4. Demo accounts
+What each command does:
 
-| Role  | Username | Password   | Opens                                   |
-|-------|----------|------------|-----------------------------------------|
-| Admin | `admin`  | `admin123` | Admin dashboard (sidebar layout)        |
+| Command | What it does |
+|---------|--------------|
+| `cd frontend` | Moves into the frontend folder. |
+| `cp .env.example .env` | Creates `frontend/.env`, which tells the website where the backend is (`VITE_API_URL=http://localhost:4000`). On Windows Command Prompt use `copy .env.example .env`. |
+| `npm install` | Downloads all the frontend libraries (React, Vite and the rest). |
+| `npm run dev` | Starts the website on **http://localhost:5173**. Keep this terminal open too. |
+
+Now open **http://localhost:5173** in your browser. You should see
+the sign-in screen. The frontend talks to the backend on port
+4000, so if the page opens but no data loads, the backend terminal
+(step 2) is probably not running.
+
+### Step 4 — Login details
+
+The seed creates these accounts. Use them to log in straight away:
+
+| Role  | Username | Password   | What opens after login                    |
+|-------|----------|------------|-------------------------------------------|
+| Admin | `admin`  | `admin123` | Admin dashboard (sidebar layout)          |
 | User  | `rohit`  | `user123`  | Website (Events, Create event, My events) |
-| User  | `priya`  | `user123`  | Website                                 |
+| User  | `priya`  | `user123`  | Website                                   |
 
-You do not need a demo account to try the portal: click
-**Create an account** on the sign-in screen, sign up with any name,
-username and password, and you land on the website signed in. New
-accounts are always normal users; the admin dashboard is only for
-the seeded admin account.
+You can also make your own account: click **Create an account** on
+the sign-in screen, enter a full name, a username and a password
+(at least 8 characters), and you land on the website signed in. A
+new account is always a normal user, never an admin — the admin
+dashboard is only for the seeded `admin` account above.
 
-Seed data includes nested categories
+Seed data also includes nested categories
 (Technology > Conferences > Developer Meetups, Culture > Food
 Festivals, Business > Product Launches), five published events and
 one scheduled event that stays hidden from the public list until
 its publish time — check it in the admin dashboard under
 "Not published".
+
+### Common problems and fixes
+
+| Problem | Cause and fix |
+|---------|---------------|
+| `Missing DATABASE_URL. Copy backend/.env.example to backend/.env` | The settings file does not exist yet. Run `cp .env.example .env` inside the `backend` folder (Windows: `copy .env.example .env`), then start again. |
+| `@prisma/client did not initialize yet. Please run "prisma generate"` | The Prisma client was never built. Run `npx prisma generate` in the `backend` folder, then `npm run seed` and `npm run dev`. |
+| `EADDRINUSE: address already in use :::4000` | An older backend is still running on port 4000. Close that terminal or stop the process (see step 2), then run `npm run dev` again. |
+| Login says the username or password is wrong | The demo accounts are created by the seed. Make sure the database is running, then run `npm run seed` in the `backend` folder and log in with the details in step 4. |
+| Website opens on localhost:5173 but no events load | The frontend is running but the backend is not. Check the backend terminal from step 2 — it should be running on http://localhost:4000. Start it again with `cd backend` and `npm run dev` if needed. |
+| Migrate complains about schema drift | The database already has tables from an earlier run. Use `npx prisma db push` instead of migrate, then `npm run seed`. |
 
 ### Testing single login at a time
 
