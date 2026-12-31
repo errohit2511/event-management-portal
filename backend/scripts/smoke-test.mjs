@@ -162,10 +162,31 @@ check(
       body: { name: renamedName, parentId: grandchild.data.category.id },
     })).status === 400
 );
-await api(`/api/categories/${grandchild.data.category.id}`, {
-  method: "DELETE",
-  token: tokenA,
-});
+check(
+  "subcategory created inside a subcategory",
+  grandchild.status === 201 &&
+    grandchild.data.category.parentId === child.data.category.id
+);
+const grandchildRenamed = await api(
+  `/api/categories/${grandchild.data.category.id}`,
+  {
+    method: "PUT",
+    token: tokenA,
+    body: { name: `Smoke Grandchild Renamed ${Date.now()}`, parentId: child.data.category.id },
+  }
+);
+check(
+  "subcategory can be edited",
+  grandchildRenamed.status === 200 &&
+    grandchildRenamed.data.category.name.startsWith("Smoke Grandchild Renamed")
+);
+check(
+  "subcategory can be removed",
+  (await api(`/api/categories/${grandchild.data.category.id}`, {
+    method: "DELETE",
+    token: tokenA,
+  })).status === 200
+);
 check(
   "normal user cannot edit category",
   (await api(`/api/categories/${child.data.category.id}`, {
@@ -495,6 +516,19 @@ check(
   )
 );
 
+const adminDeleted = await api("/api/events/admin?filter=deleted", { token: tokenA });
+check(
+  "admin deleted filter returns only deleted events",
+  adminDeleted.status === 200 &&
+    adminDeleted.data.events.every((e) => e.isDeleted)
+);
+check(
+  "admin all filter excludes deleted events",
+  (await api("/api/events/admin?filter=all", { token: tokenA })).data.events.every(
+    (e) => !e.isDeleted
+  )
+);
+
 // 6b. Event detail: published is public, scheduled is owner/admin only
 const detail = await api(`/api/events/${published.data.event.id}?timezone=Asia/Kolkata`);
 check(
@@ -643,6 +677,35 @@ check(
 check(
   "normal user cannot read audit log",
   (await api("/api/admin/audit", { token: signupToken })).status === 403
+);
+const auditSignup = await api(
+  `/api/admin/audit?entityType=user&search=${signupUsername}&limit=50`,
+  { token: tokenB }
+);
+check(
+  "signup shows in audit Users section",
+  auditSignup.status === 200 &&
+    auditSignup.data.logs.some((l) => l.action === "auth.signup"),
+  JSON.stringify(auditSignup.data.logs?.map((l) => l.action))
+);
+const auditAdded = await api(
+  `/api/admin/audit?entityType=user&search=${managedUsername}&limit=50`,
+  { token: tokenB }
+);
+check(
+  "admin added user shows in audit Users section",
+  auditAdded.status === 200 &&
+    auditAdded.data.logs.some((l) => l.action === "user.create"),
+  JSON.stringify(auditAdded.data.logs?.map((l) => l.action))
+);
+const auditLogin = await api(
+  `/api/admin/audit?entityType=auth&search=${signupUsername}&limit=50`,
+  { token: tokenB }
+);
+check(
+  "signup also shows in audit Login section",
+  auditLogin.status === 200 &&
+    auditLogin.data.logs.some((l) => l.action === "auth.signup")
 );
 check(
   "audit filter returns only that entity type",
