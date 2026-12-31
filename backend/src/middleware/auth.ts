@@ -32,7 +32,11 @@ export async function requireAuth(
 
   const user = await prisma.user.findUnique({
     where: { id: payload.userId },
-    select: { activeSessionId: true },
+    select: {
+      activeSessionId: true,
+      username: true,
+      role: { select: { name: true, isAdmin: true } },
+    },
   });
   if (!user || user.activeSessionId !== payload.sessionId) {
     return res.status(401).json({
@@ -42,7 +46,14 @@ export async function requireAuth(
     });
   }
 
-  req.user = payload;
+  // Role comes from the database, not the token, so an admin changing
+  // a role takes effect on the very next request.
+  req.user = {
+    ...payload,
+    role: user.role?.name ?? "User",
+    isAdmin: user.role?.isAdmin ?? false,
+    username: user.username,
+  };
   next();
 }
 
@@ -64,10 +75,19 @@ export async function optionalAuth(
       ) as TokenPayload;
       const user = await prisma.user.findUnique({
         where: { id: payload.userId },
-        select: { activeSessionId: true },
+        select: {
+      activeSessionId: true,
+      username: true,
+      role: { select: { name: true, isAdmin: true } },
+    },
       });
       if (user && user.activeSessionId === payload.sessionId) {
-        req.user = payload;
+        req.user = {
+    ...payload,
+    role: user.role?.name ?? "User",
+    isAdmin: user.role?.isAdmin ?? false,
+    username: user.username,
+  };
       }
     } catch {
       // Anonymous viewer; the route decides what is visible.
@@ -81,7 +101,7 @@ export function requireAdmin(
   res: Response,
   next: NextFunction
 ) {
-  if (req.user?.role !== "ADMIN") {
+  if (!req.user?.isAdmin) {
     return res.status(403).json({ error: "Admin access required" });
   }
   next();
