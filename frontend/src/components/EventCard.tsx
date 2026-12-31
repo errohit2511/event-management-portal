@@ -1,4 +1,5 @@
-import { photoUrl, type EventItem } from "../api";
+import type { EventItem } from "../api";
+import EventCover from "./EventCover";
 
 // One event card, used in the public grid and in "Related events" on
 // the detail page. The whole card opens the detail page; the title is
@@ -16,18 +17,7 @@ export default function EventCard({
       onClick={() => onOpen(event.id)}
     >
       <div className="event-media">
-        {event.photos[0] ? (
-          <img
-            className="event-photo"
-            src={photoUrl(event.photos[0].url)}
-            alt={event.title}
-            loading="lazy"
-          />
-        ) : (
-          <div className="event-photo placeholder" aria-hidden="true">
-            {event.category.name}
-          </div>
-        )}
+        <EventCover event={event} />
         <span className="chip">{event.category.name}</span>
         {event.photos.length > 1 && (
           <span className="photo-count">
