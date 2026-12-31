@@ -8,6 +8,7 @@ import {
   SuccessAlert,
   type ConfirmState,
 } from "../components/ui";
+import RowActions from "../components/RowActions";
 
 // Roles are controlled from here: which roles exist, which ones show
 // on the signup form, and which ones get the admin dashboard. A role
@@ -266,23 +267,20 @@ export default function AdminRolesPage() {
                   </td>
                   <td data-label="Users">{r.userCount}</td>
                   <td className="cell-actions">
-                    <span className="row-actions">
-                      <button className="small-btn" onClick={() => startEdit(r)}>
-                        Edit
-                      </button>
-                      <button
-                        className="danger small-btn"
-                        disabled={r.slug === "admin"}
-                        title={
-                          r.slug === "admin"
-                            ? "The Admin role cannot be deleted"
-                            : undefined
-                        }
-                        onClick={() => askDelete(r)}
-                      >
-                        Delete
-                      </button>
-                    </span>
+                    <RowActions
+                      label={r.name}
+                      actions={[
+                        { label: "Edit", icon: "edit", inline: true, onClick: () => startEdit(r) },
+                        {
+                          label: "Delete",
+                          icon: "delete",
+                          danger: true,
+                          disabled: r.slug === "admin",
+                          title: r.slug === "admin" ? "The Admin role cannot be deleted" : undefined,
+                          onClick: () => askDelete(r),
+                        },
+                      ]}
+                    />
                     {r.slug === "admin" && (
                       <small className="muted">
                         The Admin role cannot be deleted.

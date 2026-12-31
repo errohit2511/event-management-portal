@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { api, type AuditLog } from "../api";
 import { EmptyState, ErrorAlert, Loading } from "../components/ui";
+import RowActions from "../components/RowActions";
 
 export const AUDIT_SECTIONS = [
   { key: "", label: "All activity" },
@@ -105,8 +106,14 @@ export default function AdminAuditPage({
     setPage(1);
   };
 
+  // Signups sit in two sections: Login (with logins) and Users
+  // (a new account is a user being created). The backend does the
+  // same, so the action list here has to match.
   const actionOptions = Object.entries(ACTION_LABELS).filter(
-    ([key]) => !entityType || key.startsWith(`${entityType}.`)
+    ([key]) =>
+      !entityType ||
+      key.startsWith(`${entityType}.`) ||
+      (entityType === "user" && key === "auth.signup")
   );
 
   return (
@@ -262,19 +269,22 @@ export default function AdminAuditPage({
                     </td>
                     <td data-label="On">
                       {log.entityName ?? "-"}
-                      <div className="muted small">{log.entityType}</div>
+                      <div className="muted small">
+                        {log.action === "auth.signup" ? "user" : log.entityType}
+                      </div>
                     </td>
                     <td className="cell-actions">
-                      <button
-                        type="button"
-                        aria-expanded={openId === log.id}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setOpenId(openId === log.id ? null : log.id);
-                        }}
-                      >
-                        {openId === log.id ? "Hide" : "Detail"}
-                      </button>
+                      <RowActions
+                        label={log.entityName ?? log.action}
+                        actions={[
+                          {
+                            label: openId === log.id ? "Hide detail" : "Detail",
+                            icon: "detail",
+                            inline: true,
+                            onClick: () => setOpenId(openId === log.id ? null : log.id),
+                          },
+                        ]}
+                      />
                     </td>
                   </tr>
                   {openId === log.id && (

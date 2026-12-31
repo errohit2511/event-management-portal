@@ -9,6 +9,7 @@ import {
   type User,
 } from "../api";
 import EventCard from "../components/EventCard";
+import { EventCoverPlaceholder } from "../components/EventCover";
 import {
   ConfirmDialog,
   EmptyState,
@@ -56,6 +57,7 @@ export default function EventDetailPage({
   const [timezone, setTimezone] = useState(browserTimezone());
   const [detail, setDetail] = useState<EventDetail | null>(null);
   const [photoIndex, setPhotoIndex] = useState(0);
+  const [brokenPhotos, setBrokenPhotos] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -237,11 +239,24 @@ export default function EventDetailPage({
           <div className="gallery">
             {photos.length > 0 ? (
               <>
-                <img
-                  className="gallery-photo"
-                  src={photoUrl(photos[Math.min(photoIndex, photos.length - 1)].url)}
-                  alt={event.title}
-                />
+                {brokenPhotos.has(photos[Math.min(photoIndex, photos.length - 1)].id) ? (
+                  <EventCoverPlaceholder
+                    title={event.title}
+                    categoryName={event.category.name}
+                    className="gallery-photo placeholder"
+                  />
+                ) : (
+                  <img
+                    className="gallery-photo"
+                    src={photoUrl(photos[Math.min(photoIndex, photos.length - 1)].url)}
+                    alt={event.title}
+                    onError={() =>
+                      setBrokenPhotos((prev) =>
+                        new Set(prev).add(photos[Math.min(photoIndex, photos.length - 1)].id)
+                      )
+                    }
+                  />
+                )}
                 {photos.length > 1 && (
                   <>
                     <button
@@ -271,9 +286,11 @@ export default function EventDetailPage({
                 )}
               </>
             ) : (
-              <div className="gallery-photo placeholder" aria-hidden="true">
-                {event.category.name}
-              </div>
+              <EventCoverPlaceholder
+                title={event.title}
+                categoryName={event.category.name}
+                className="gallery-photo placeholder"
+              />
             )}
           </div>
           {photos.length > 1 && (
@@ -287,7 +304,7 @@ export default function EventDetailPage({
                   aria-pressed={i === photoIndex}
                   onClick={() => setPhotoIndex(i)}
                 >
-                  <img src={photoUrl(p.url)} alt={p.filename} loading="lazy" />
+                  <img src={photoUrl(p.url)} alt={p.filename} loading="lazy" onError={(e) => { e.currentTarget.style.display = "none"; }} />
                 </button>
               ))}
             </div>
@@ -306,7 +323,7 @@ export default function EventDetailPage({
               <ul className="media-list">
                 {photos.map((p) => (
                   <li key={p.id}>
-                    <img src={photoUrl(p.url)} alt={p.filename} loading="lazy" />
+                    <img src={photoUrl(p.url)} alt={p.filename} loading="lazy" onError={(e) => { e.currentTarget.style.display = "none"; }} />
                     <span className="media-name">{p.filename}</span>
                     <span className="muted small">
                       {[p.mimeType, formatBytes(p.sizeBytes)].filter(Boolean).join(" · ")}

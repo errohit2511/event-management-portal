@@ -8,6 +8,7 @@ import {
   SuccessAlert,
   type ConfirmState,
 } from "../components/ui";
+import RowActions from "../components/RowActions";
 
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<AdminUser[]>([]);
@@ -329,26 +330,20 @@ export default function AdminUsersPage() {
                       {new Date(u.createdAt).toLocaleDateString()}
                     </td>
                     <td className="cell-actions">
-                      <span className="row-actions">
-                        <button
-                          className="small-btn"
-                          onClick={() => startEdit(u)}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          className="danger small-btn"
-                          disabled={isMe}
-                          title={
-                            isMe
-                              ? "You cannot delete your own account"
-                              : undefined
-                          }
-                          onClick={() => askDelete(u)}
-                        >
-                          Delete
-                        </button>
-                      </span>
+                      <RowActions
+                        label={u.username}
+                        actions={[
+                          { label: "Edit", icon: "edit", inline: true, onClick: () => startEdit(u) },
+                          {
+                            label: "Delete",
+                            icon: "delete",
+                            danger: true,
+                            disabled: isMe,
+                            title: isMe ? "You cannot delete your own account" : undefined,
+                            onClick: () => askDelete(u),
+                          },
+                        ]}
+                      />
                       {isMe && (
                         <small className="muted">
                           You cannot delete your own account.

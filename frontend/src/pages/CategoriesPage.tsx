@@ -8,16 +8,39 @@ import {
   SuccessAlert,
   type ConfirmState,
 } from "../components/ui";
+import RowActions from "../components/RowActions";
 
 function flatten(categories: Category[], depth = 0): { id: string; label: string }[] {
   return categories.flatMap((c) => [
-    { id: c.id, label: `${"— ".repeat(depth)}${c.name}` },
+    {
+      id: c.id,
+      label: `${"\u00a0\u00a0\u00a0".repeat(depth)}${depth > 0 ? "\u203a " : ""}${c.name}`,
+    },
     ...flatten(c.children, depth + 1),
   ]);
 }
 
+// Names from the top category down to the given one, so the form can
+// show where a new category will sit: Technology, then Conferences,
+// then the new one.
+function pathTo(categories: Category[], id: string): string[] | null {
+  for (const c of categories) {
+    if (c.id === id) return [c.name];
+    const below = pathTo(c.children, id);
+    if (below) return [c.name, ...below];
+  }
+  return null;
+}
+
 // Ids of a category and everything nested inside it. These cannot be
 // picked as the parent while editing, that would make a loop.
+function countEvents(category: Category): number {
+  return (
+    (category.eventCount ?? 0) +
+    category.children.reduce((sum, child) => sum + countEvents(child), 0)
+  );
+}
+
 function subtreeIds(category: Category): Set<string> {
   const ids = new Set<string>([category.id]);
   for (const child of category.children) {
@@ -30,10 +53,12 @@ function CategoryTree({
   categories,
   onEdit,
   onDelete,
+  onAddSub,
 }: {
   categories: Category[];
   onEdit: (c: Category) => void;
   onDelete: (c: Category) => void;
+  onAddSub: (c: Category) => void;
 }) {
   return (
     <ul className="tree">
@@ -49,16 +74,18 @@ function CategoryTree({
               </span>
             </span>
             <span className="tree-actions">
-              <button className="small-btn" onClick={() => onEdit(c)}>
-                Edit
-              </button>
-              <button className="danger small-btn" onClick={() => onDelete(c)}>
-                Delete
-              </button>
+              <RowActions
+                label={c.name}
+                actions={[
+                  { label: "Add subcategory", icon: "add", inline: true, onClick: () => onAddSub(c) },
+                  { label: "Edit", icon: "edit", inline: true, onClick: () => onEdit(c) },
+                  { label: "Delete", icon: "delete", danger: true, onClick: () => onDelete(c) },
+                ]}
+              />
             </span>
           </span>
           {c.children.length > 0 && (
-            <CategoryTree categories={c.children} onEdit={onEdit} onDelete={onDelete} />
+            <CategoryTree categories={c.children} onEdit={onEdit} onDelete={onDelete} onAddSub={onAddSub} />
           )}
         </li>
       ))}
@@ -77,6 +104,7 @@ export default function CategoriesPage() {
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [editing, setEditing] = useState<Category | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -100,6 +128,19 @@ export default function CategoriesPage() {
     setError("");
     setSuccess("");
     formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  // Add subcategory on a tree row opens the same form with that
+  // category already picked as the parent, so nesting is one click
+  // instead of hunting through the parent dropdown.
+  function startAddSub(parent: Category) {
+    setEditing(null);
+    setName("");
+    setParentId(parent.id);
+    setError("");
+    setSuccess("");
+    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    window.setTimeout(() => nameRef.current?.focus(), 350);
   }
 
   function cancelEdit() {
@@ -150,12 +191,16 @@ export default function CategoriesPage() {
   }
 
   function askDelete(category: Category) {
+    const inside = subtreeIds(category).size - 1;
+    const events = countEvents(category);
     setConfirm({
       title: "Delete category?",
       message:
-        category.children.length > 0
-          ? `"${category.name}" has nested categories inside it. Deleting it will also delete them. Categories with events cannot be deleted.`
-          : `"${category.name}" will be deleted. Categories with events cannot be deleted.`,
+        events > 0
+          ? `"${category.name}" has ${events} event${events === 1 ? "" : "s"} in it${inside > 0 ? `, counting its ${inside} nested categor${inside === 1 ? "y" : "ies"}` : ""}. It cannot be deleted until those events are moved or deleted. Nothing will be removed now.`
+          : inside > 0
+            ? `"${category.name}" has ${inside} nested categor${inside === 1 ? "y" : "ies"} inside it and no events. Deleting it will also delete ${inside === 1 ? "that nested category" : "all of them"}.`
+            : `"${category.name}" will be deleted. It has no nested categories and no events.`,
       confirmLabel: "Delete category",
       danger: true,
       onConfirm: () => void remove(category),
@@ -207,7 +252,7 @@ export default function CategoriesPage() {
               hint="Add the first category using the form."
             />
           ) : (
-            <CategoryTree categories={categories} onEdit={startEdit} onDelete={askDelete} />
+            <CategoryTree categories={categories} onEdit={startEdit} onDelete={askDelete} onAddSub={startAddSub} />
           )}
         </div>
         <form
@@ -220,12 +265,13 @@ export default function CategoriesPage() {
             <p>
               {editing
                 ? "Change the name or move it under another parent."
-                : "Leave the parent empty for a top-level category."}
+                : "Pick a parent to nest it inside another category, or leave the parent empty for a top-level category. You can also use Add subcategory on any row in the tree."}
             </p>
           </div>
           <label>
             Category name
             <input
+              ref={nameRef}
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
@@ -247,6 +293,21 @@ export default function CategoriesPage() {
                 ))}
             </select>
           </label>
+          <p className="muted small parent-help">
+            This parent list comes from the categories you have
+            created. It is not fixed. A new category shows up in
+            this list as soon as you add it, so the next one can go
+            inside it.
+          </p>
+          <div className="parent-preview" aria-live="polite">
+            <span className="muted small">Where it will sit</span>
+            <strong>
+              {[
+                ...(parentId ? (pathTo(categories, parentId) ?? []) : ["Top level"]),
+                name.trim() || "New category",
+              ].join(" \u203a ")}
+            </strong>
+          </div>
           <button className="primary" disabled={busy}>
             {busy ? "Saving..." : editing ? "Save changes" : "Add category"}
           </button>
