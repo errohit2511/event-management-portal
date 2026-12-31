@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type Category } from "../api";
 import {
   ConfirmDialog,
@@ -16,11 +16,23 @@ function flatten(categories: Category[], depth = 0): { id: string; label: string
   ]);
 }
 
+// Ids of a category and everything nested inside it. These cannot be
+// picked as the parent while editing, that would make a loop.
+function subtreeIds(category: Category): Set<string> {
+  const ids = new Set<string>([category.id]);
+  for (const child of category.children) {
+    for (const id of subtreeIds(child)) ids.add(id);
+  }
+  return ids;
+}
+
 function CategoryTree({
   categories,
+  onEdit,
   onDelete,
 }: {
   categories: Category[];
+  onEdit: (c: Category) => void;
   onDelete: (c: Category) => void;
 }) {
   return (
@@ -36,12 +48,17 @@ function CategoryTree({
                 {(c.eventCount ?? 0) === 1 ? "" : "s"}
               </span>
             </span>
-            <button className="danger small-btn" onClick={() => onDelete(c)}>
-              Delete
-            </button>
+            <span className="tree-actions">
+              <button className="small-btn" onClick={() => onEdit(c)}>
+                Edit
+              </button>
+              <button className="danger small-btn" onClick={() => onDelete(c)}>
+                Delete
+              </button>
+            </span>
           </span>
           {c.children.length > 0 && (
-            <CategoryTree categories={c.children} onDelete={onDelete} />
+            <CategoryTree categories={c.children} onEdit={onEdit} onDelete={onDelete} />
           )}
         </li>
       ))}
@@ -58,6 +75,8 @@ export default function CategoriesPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
+  const [editing, setEditing] = useState<Category | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -74,26 +93,57 @@ export default function CategoriesPage() {
 
   useEffect(load, [load]);
 
+  function startEdit(category: Category) {
+    setEditing(category);
+    setName(category.name);
+    setParentId(category.parentId ?? "");
+    setError("");
+    setSuccess("");
+    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function cancelEdit() {
+    setEditing(null);
+    setName("");
+    setParentId("");
+    setError("");
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError("");
     setSuccess("");
     try {
-      await api("/api/categories", {
-        method: "POST",
-        body: { name: name.trim(), parentId: parentId || null },
-      });
-      setSuccess(
-        parentId
-          ? `Category "${name.trim()}" was added inside the selected parent.`
-          : `Category "${name.trim()}" was added.`
-      );
+      if (editing) {
+        await api(`/api/categories/${editing.id}`, {
+          method: "PUT",
+          body: { name: name.trim(), parentId: parentId || null },
+        });
+        setSuccess(`Category "${name.trim()}" was updated.`);
+        setEditing(null);
+      } else {
+        await api("/api/categories", {
+          method: "POST",
+          body: { name: name.trim(), parentId: parentId || null },
+        });
+        setSuccess(
+          parentId
+            ? `Category "${name.trim()}" was added inside the selected parent.`
+            : `Category "${name.trim()}" was added.`
+        );
+      }
       setName("");
       setParentId("");
       load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not add category");
+      setError(
+        err instanceof Error
+          ? err.message
+          : editing
+            ? "Could not update category"
+            : "Could not add category"
+      );
     } finally {
       setBusy(false);
     }
@@ -119,6 +169,7 @@ export default function CategoriesPage() {
     try {
       await api(`/api/categories/${category.id}`, { method: "DELETE" });
       setConfirm(null);
+      if (editing?.id === category.id) cancelEdit();
       setSuccess(`Category "${category.name}" was deleted.`);
       load();
     } catch (e) {
@@ -135,8 +186,8 @@ export default function CategoriesPage() {
         <div>
           <h2>Categories</h2>
           <p>
-            Categories can be nested. Pick a parent to add a category inside
-            another category.
+            Categories can be nested. Add one here, or use Edit on any
+            category to rename it or move it under another parent.
           </p>
         </div>
       </div>
@@ -156,13 +207,21 @@ export default function CategoriesPage() {
               hint="Add the first category using the form."
             />
           ) : (
-            <CategoryTree categories={categories} onDelete={askDelete} />
+            <CategoryTree categories={categories} onEdit={startEdit} onDelete={askDelete} />
           )}
         </div>
-        <form className="card form categories-side" onSubmit={submit}>
+        <form
+          className="card form categories-side"
+          onSubmit={submit}
+          ref={formRef}
+        >
           <div className="form-section-head" style={{ marginBottom: 0 }}>
-            <h3>Add category</h3>
-            <p>Leave the parent empty for a top-level category.</p>
+            <h3>{editing ? "Edit category" : "Add category"}</h3>
+            <p>
+              {editing
+                ? "Change the name or move it under another parent."
+                : "Leave the parent empty for a top-level category."}
+            </p>
           </div>
           <label>
             Category name
@@ -179,16 +238,28 @@ export default function CategoriesPage() {
             Parent category (optional)
             <select value={parentId} onChange={(e) => setParentId(e.target.value)}>
               <option value="">No parent (top level)</option>
-              {flatten(categories).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
+              {flatten(categories)
+                .filter((c) => !editing || !subtreeIds(editing).has(c.id))
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
+                  </option>
+                ))}
             </select>
           </label>
           <button className="primary" disabled={busy}>
-            {busy ? "Saving..." : "Add category"}
+            {busy ? "Saving..." : editing ? "Save changes" : "Add category"}
           </button>
+          {editing && (
+            <button
+              type="button"
+              className="ghost"
+              disabled={busy}
+              onClick={cancelEdit}
+            >
+              Cancel
+            </button>
+          )}
         </form>
       </div>
       <ConfirmDialog

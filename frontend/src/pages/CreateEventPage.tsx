@@ -47,6 +47,11 @@ export default function CreateEventPage({
   const [publishLocal, setPublishLocal] = useState(
     event ? toLocalInputValue(event.publishAtUtc) : ""
   );
+  // Publish now, or schedule for a date and time. Editing a
+  // scheduled event starts on Schedule, a published one on Now.
+  const [publishMode, setPublishMode] = useState<"now" | "schedule">(
+    event && !event.isPublished ? "schedule" : "now"
+  );
   const [photos, setPhotos] = useState<File[]>([]);
   const [removedPhotoIds, setRemovedPhotoIds] = useState<string[]>([]);
   const [error, setError] = useState("");
@@ -82,7 +87,9 @@ export default function CreateEventPage({
   );
   const totalPhotos = keptPhotos.length + photos.length;
   const isScheduled =
-    publishLocal !== "" && new Date(publishLocal).getTime() > Date.now();
+    publishMode === "schedule" &&
+    publishLocal !== "" &&
+    new Date(publishLocal).getTime() > Date.now();
 
   function pickPhotos(list: FileList | null) {
     setError("");
@@ -116,7 +123,12 @@ export default function CreateEventPage({
       form.append("categoryId", categoryId);
       // datetime-local is in the browser's timezone; converting with
       // Date gives the correct UTC instant for the server.
-      form.append("publishAt", new Date(publishLocal).toISOString());
+      form.append(
+        "publishAt",
+        publishMode === "now"
+          ? new Date().toISOString()
+          : new Date(publishLocal).toISOString()
+      );
       form.append("timezone", timezone);
       photos.forEach((file) => form.append("photos", file));
       let message: string;
@@ -301,22 +313,50 @@ export default function CreateEventPage({
               <p>Choose when the event becomes visible in the public list.</p>
             </div>
             <div className="form">
-              <label>
-                Publish date and time ({timezone})
-                <input
-                  type="datetime-local"
-                  value={publishLocal}
-                  onChange={(e) => setPublishLocal(e.target.value)}
-                  required
-                />
-                {publishLocal && (
-                  <span className="field-hint">
-                    {isScheduled
-                      ? "This is in the future, so the event will be scheduled and hidden until then."
-                      : "This time has passed, so the event will be published right away."}
+              <div className="publish-modes" role="radiogroup" aria-label="When to publish">
+                <label className={`publish-mode${publishMode === "now" ? " selected" : ""}`}>
+                  <input
+                    type="radio"
+                    name="publishMode"
+                    checked={publishMode === "now"}
+                    onChange={() => setPublishMode("now")}
+                  />
+                  <span>
+                    Publish now
+                    <small>The event shows in the public list straight away.</small>
                   </span>
-                )}
-              </label>
+                </label>
+                <label className={`publish-mode${publishMode === "schedule" ? " selected" : ""}`}>
+                  <input
+                    type="radio"
+                    name="publishMode"
+                    checked={publishMode === "schedule"}
+                    onChange={() => setPublishMode("schedule")}
+                  />
+                  <span>
+                    Schedule for later
+                    <small>Hidden until the date and time you pick.</small>
+                  </span>
+                </label>
+              </div>
+              {publishMode === "schedule" && (
+                <label>
+                  Publish date and time ({timezone})
+                  <input
+                    type="datetime-local"
+                    value={publishLocal}
+                    onChange={(e) => setPublishLocal(e.target.value)}
+                    required
+                  />
+                  {publishLocal && (
+                    <span className="field-hint">
+                      {isScheduled
+                        ? "This is in the future, so the event will be scheduled and hidden until then."
+                        : "This time has passed, so the event will be published right away."}
+                    </span>
+                  )}
+                </label>
+              )}
             </div>
           </div>
 
@@ -324,9 +364,13 @@ export default function CreateEventPage({
             <button className="primary" disabled={busy}>
               {busy
                 ? "Saving..."
-                : isEdit
-                  ? "Save changes"
-                  : "Create event"}
+                : publishMode === "now"
+                  ? isEdit
+                    ? "Save and publish now"
+                    : "Publish now"
+                  : isEdit
+                    ? "Save changes"
+                    : "Schedule event"}
             </button>
             {onCancel && (
               <button type="button" onClick={onCancel} disabled={busy}>
@@ -355,12 +399,14 @@ export default function CreateEventPage({
                   <rect x="3" y="4" width="18" height="17" rx="2" />
                   <path d="M8 2v4M16 2v4M3 9h18" />
                 </svg>
-                {publishLocal
-                  ? new Date(publishLocal).toLocaleString(undefined, {
+                {publishMode === "now"
+                  ? "Publishes right away"
+                  : publishLocal
+                    ? new Date(publishLocal).toLocaleString(undefined, {
                       day: "numeric", month: "short", year: "numeric",
-                      hour: "2-digit", minute: "2-digit",
-                    })
-                  : "Publish time not set"}
+                        hour: "2-digit", minute: "2-digit",
+                      })
+                    : "Publish time not set"}
               </span>
               <h3>{title.trim() || "Your event title"}</h3>
               <p className="event-desc">

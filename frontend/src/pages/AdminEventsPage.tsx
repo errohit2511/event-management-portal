@@ -103,6 +103,42 @@ export default function AdminEventsPage({
     }
   }
 
+
+  function askPublish(event: EventItem, publish: boolean) {
+    setConfirm({
+      title: publish ? "Publish now?" : "Unpublish event?",
+      message: publish
+        ? `"${event.title}" will show in the public list straight away.`
+        : `"${event.title}" will be hidden from the public list. You can publish it again any time.`,
+      confirmLabel: publish ? "Publish now" : "Unpublish",
+      danger: !publish,
+      onConfirm: () => void togglePublish(event, publish),
+    });
+  }
+
+  async function togglePublish(event: EventItem, publish: boolean) {
+    setBusy(true);
+    setError("");
+    setSuccess("");
+    try {
+      await api(`/api/events/${event.id}/${publish ? "publish" : "unpublish"}`, {
+        method: "POST",
+      });
+      setConfirm(null);
+      setSuccess(
+        publish
+          ? `"${event.title}" is published and visible in the events list.`
+          : `"${event.title}" is unpublished and hidden from the public list.`
+      );
+      load();
+    } catch (e) {
+      setConfirm(null);
+      setError(e instanceof Error ? e.message : "Could not change publish state");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function restore(event: EventItem) {
     setError("");
     setSuccess("");
@@ -223,6 +259,16 @@ export default function AdminEventsPage({
                       <button onClick={() => onOpen(event.id)}>View</button>
                       {!event.isDeleted && (
                         <button onClick={() => onEdit(event)}>Edit</button>
+                      )}
+                      {!event.isDeleted && !event.isPublished && (
+                        <button onClick={() => askPublish(event, true)}>
+                          Publish
+                        </button>
+                      )}
+                      {!event.isDeleted && event.isPublished && (
+                        <button onClick={() => askPublish(event, false)}>
+                          Unpublish
+                        </button>
                       )}
                       {!event.isDeleted && (
                         <button onClick={() => askDelete(event, "soft")}>

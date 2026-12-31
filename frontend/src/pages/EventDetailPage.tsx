@@ -87,7 +87,7 @@ export default function EventDetailPage({
 
   const event = detail?.event;
   const photos = event?.photos ?? [];
-  const isAdmin = currentUser.role === "ADMIN";
+  const isAdmin = currentUser.isAdmin;
   const isOwner = event?.createdBy.id === currentUser.id;
   const canManage = Boolean(event) && (isAdmin || isOwner);
 

@@ -59,6 +59,15 @@ export default function EventsPage({
     return () => clearTimeout(t);
   }, [load]);
 
+  const flatCategories = flatten(categories);
+  const activeCategory = flatCategories.find((c) => c.id === categoryId);
+  const hasFilters = Boolean(search.trim() || categoryId || sort !== "newest");
+  const clearFilters = () => {
+    setSearch("");
+    setCategoryId("");
+    setSort("newest");
+  };
+
   return (
     <section>
       <div className="hero">
@@ -76,70 +85,87 @@ export default function EventsPage({
             </svg>
             <input
               type="search"
-              placeholder="Search events"
+              placeholder="Search events by name or description"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               aria-label="Search events"
             />
+            {search && (
+              <button
+                type="button"
+                className="search-clear"
+                aria-label="Clear search"
+                onClick={() => setSearch("")}
+              >
+                ×
+              </button>
+            )}
           </div>
-          <select
-            value={categoryId}
-            onChange={(e) => setCategoryId(e.target.value)}
-            aria-label="Filter by category"
-          >
-            <option value="">All categories</option>
-            {flatten(categories).map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-          <select
-            value={timezone}
-            onChange={(e) => setTimezone(e.target.value)}
-            aria-label="Timezone"
-          >
-            {[...new Set([browserTimezone(), ...TIMEZONES])].map((tz) => (
-              <option key={tz} value={tz}>
-                {tz}
-              </option>
-            ))}
-          </select>
-          <select
-            value={sort}
-            onChange={(e) => setSort(e.target.value)}
-            aria-label="Sort events"
-          >
-            <option value="newest">Newest first</option>
-            <option value="oldest">Oldest first</option>
-            <option value="title">Title A to Z</option>
-          </select>
+          <label className="hero-select">
+            Sort
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value)}
+              aria-label="Sort events"
+            >
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+              <option value="title">Title A to Z</option>
+            </select>
+          </label>
+          <label className="hero-select">
+            Timezone
+            <select
+              value={timezone}
+              onChange={(e) => setTimezone(e.target.value)}
+              aria-label="Timezone"
+            >
+              {[...new Set([browserTimezone(), ...TIMEZONES])].map((tz) => (
+                <option key={tz} value={tz}>
+                  {tz}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
         {categories.length > 0 && (
-          <div className="category-chips" aria-label="Browse by category">
+          <div className="category-chips" role="group" aria-label="Filter by category">
             <button
               type="button"
+              aria-pressed={categoryId === ""}
               className={categoryId === "" ? "active" : ""}
               onClick={() => setCategoryId("")}
             >
-              All
+              All categories
             </button>
-            {categories.map((c) => (
+            {flatCategories.map((c) => (
               <button
                 key={c.id}
                 type="button"
+                aria-pressed={categoryId === c.id}
                 className={categoryId === c.id ? "active" : ""}
-                onClick={() => setCategoryId(c.id)}
+                onClick={() => setCategoryId(categoryId === c.id ? "" : c.id)}
               >
-                {c.name}
+                {c.label.replace(/— /g, "› ")}
               </button>
             ))}
           </div>
         )}
-        <div className="hero-meta">
-          <span><strong>{events.length}</strong> published event{events.length === 1 ? "" : "s"}</span>
-          <span>Timezone: <strong>{timezone}</strong></span>
-        </div>
+      </div>
+
+      <div className="filter-summary" aria-live="polite">
+        <span>
+          <strong>{events.length}</strong> event{events.length === 1 ? "" : "s"}
+          {activeCategory
+            ? ` in ${activeCategory.label.replace(/— /g, "")}`
+            : ""}
+          {search.trim() ? ` matching "${search.trim()}"` : ""}
+        </span>
+        {hasFilters && (
+          <button type="button" className="clear-filters" onClick={clearFilters}>
+            Clear filters
+          </button>
+        )}
       </div>
 
       <ErrorAlert message={error} />
@@ -157,10 +183,7 @@ export default function EventsPage({
             search || categoryId ? (
               <button
                 type="button"
-                onClick={() => {
-                  setSearch("");
-                  setCategoryId("");
-                }}
+                onClick={clearFilters}
               >
                 Clear search and filters
               </button>
