@@ -1,0 +1,84 @@
+// Event Management Portal - database schema
+// PostgreSQL in production (see docker-compose.yml at repo root).
+// Role is a plain string ("ADMIN" | "USER") validated in the API layer,
+// which also keeps the schema portable to other relational databases.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String    @id @default(cuid())
+  name            String?
+  username        String    @unique
+  email           String    @unique
+  passwordHash    String
+  role            String    @default("USER")
+  timezone        String    @default("Asia/Kolkata")
+  // Single-session login: only the session id stored here is valid.
+  // A new login replaces it and force-logs-out the previous browser.
+  activeSessionId String?
+  events          Event[]
+  categories      Category[]
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+model Category {
+  id          String     @id @default(cuid())
+  name        String
+  slug        String     @unique
+  // Self relation for nested categories (category inside a category)
+  parentId    String?
+  parent      Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children    Category[] @relation("CategoryTree")
+  events      Event[]
+  createdById String?
+  createdBy   User?      @relation(fields: [createdById], references: [id])
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([parentId])
+}
+
+model Event {
+  id          String       @id @default(cuid())
+  title       String
+  description String
+  categoryId  String
+  category    Category     @relation(fields: [categoryId], references: [id])
+  createdById String
+  createdBy   User         @relation(fields: [createdById], references: [id])
+  // Stored in UTC. The event becomes visible in public lists only
+  // when publishAt <= now. `timezone` records the creator's zone so
+  // the intended local publish time can be shown back correctly.
+  publishAt   DateTime
+  timezone    String       @default("Asia/Kolkata")
+  // Soft delete: set = temporarily deleted (hidden everywhere public)
+  deletedAt   DateTime?
+  photos      EventPhoto[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([publishAt])
+  @@index([categoryId])
+  @@index([deletedAt])
+}
+
+model EventPhoto {
+  id        String   @id @default(cuid())
+  eventId   String
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  filename  String
+  url       String
+  mimeType  String
+  sizeBytes Int
+  createdAt DateTime @default(now())
+
+  @@index([eventId])
+}
