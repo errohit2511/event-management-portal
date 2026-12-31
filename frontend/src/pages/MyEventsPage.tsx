@@ -1,0 +1,183 @@
+import { useCallback, useEffect, useState } from "react";
+import { api, browserTimezone, photoUrl, type EventItem } from "../api";
+import {
+  ConfirmDialog,
+  EmptyState,
+  ErrorAlert,
+  Loading,
+  SuccessAlert,
+  type ConfirmState,
+} from "../components/ui";
+
+// The signed-in user's own events in every state, with delete actions.
+export default function MyEventsPage({
+  onCreate,
+  onEdit,
+  onOpen,
+}: {
+  onCreate: () => void;
+  onEdit: (event: EventItem) => void;
+  onOpen: (eventId: string) => void;
+}) {
+  const [events, setEvents] = useState<EventItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [confirm, setConfirm] = useState<ConfirmState | null>(null);
+  const timezone = browserTimezone();
+
+  const load = useCallback(() => {
+    setLoading(true);
+    api<{ events: EventItem[] }>(
+      `/api/events/mine?timezone=${encodeURIComponent(timezone)}`
+    )
+      .then((d) => {
+        setEvents(d.events);
+        setError("");
+      })
+      .catch((e) =>
+        setError(e instanceof Error ? e.message : "Could not load your events")
+      )
+      .finally(() => setLoading(false));
+  }, [timezone]);
+
+  useEffect(load, [load]);
+
+  function askDelete(event: EventItem, mode: "soft" | "permanent") {
+    setConfirm({
+      title: mode === "permanent" ? "Delete permanently?" : "Delete event?",
+      message:
+        mode === "permanent"
+          ? `"${event.title}" and its photos will be removed for good. This cannot be undone.`
+          : `"${event.title}" will be hidden from all lists. An admin can restore it later.`,
+      confirmLabel: mode === "permanent" ? "Delete permanently" : "Delete",
+      danger: mode === "permanent",
+      onConfirm: () => void remove(event, mode),
+    });
+  }
+
+  async function remove(event: EventItem, mode: "soft" | "permanent") {
+    setBusy(true);
+    setError("");
+    setSuccess("");
+    try {
+      await api(
+        `/api/events/${event.id}?mode=${mode}${mode === "permanent" ? "&confirm=true" : ""}`,
+        { method: "DELETE" }
+      );
+      setConfirm(null);
+      setSuccess(
+        mode === "permanent"
+          ? `"${event.title}" was permanently deleted.`
+          : `"${event.title}" was deleted.`
+      );
+      load();
+    } catch (e) {
+      setConfirm(null);
+      setError(e instanceof Error ? e.message : "Delete failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section>
+      <div className="page-head">
+        <div>
+          <h2>My events</h2>
+          <p className="muted">
+            Events you created, including scheduled and deleted ones.
+          </p>
+        </div>
+        <button className="primary" onClick={onCreate}>
+          Create event
+        </button>
+      </div>
+
+      <ErrorAlert message={error} />
+      <SuccessAlert message={success} />
+      {loading ? (
+        <Loading label="Loading your events..." />
+      ) : events.length === 0 ? (
+        <EmptyState
+          title="No events yet"
+          hint="Create your first event and it will show up here."
+        />
+      ) : (
+        <div className="card table-wrap responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Event</th>
+                <th>Category</th>
+                <th>Photos</th>
+                <th>Publish time ({timezone})</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {events.map((event) => (
+                <tr key={event.id}>
+                  <td className="cell-main">
+                    <button type="button" className="event-title-btn" onClick={() => onOpen(event.id)}>
+                      {event.title}
+                    </button>
+                    <div className="muted small clamp">{event.description}</div>
+                  </td>
+                  <td data-label="Category">{event.category.name}</td>
+                  <td data-label="Photos">
+                    {event.photos.length > 0 ? (
+                      <div className="thumbs">
+                        {event.photos.map((p) => (
+                          <img key={p.id} src={photoUrl(p.url)} alt={p.filename} />
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="muted small">No photos</span>
+                    )}
+                  </td>
+                  <td data-label="Publish time">{event.publishAtViewerTimezone}</td>
+                  <td data-label="Status">
+                    {event.isDeleted ? (
+                      <span className="badge red">Deleted</span>
+                    ) : event.isPublished ? (
+                      <span className="badge green">Published</span>
+                    ) : (
+                      <span className="badge amber">Scheduled</span>
+                    )}
+                  </td>
+                  <td className="cell-actions">
+                    <div className="actions">
+                      <button onClick={() => onOpen(event.id)}>View</button>
+                      {!event.isDeleted && (
+                        <button onClick={() => onEdit(event)}>Edit</button>
+                      )}
+                      {!event.isDeleted && (
+                        <button onClick={() => askDelete(event, "soft")}>
+                          Delete
+                        </button>
+                      )}
+                      <button
+                        className="danger"
+                        onClick={() => askDelete(event, "permanent")}
+                      >
+                        Delete permanently
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <ConfirmDialog
+        state={confirm}
+        busy={busy}
+        onCancel={() => setConfirm(null)}
+      />
+    </section>
+  );
+}
