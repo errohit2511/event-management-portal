@@ -137,8 +137,35 @@ async function main() {
   for (const event of seedEvents) {
     const existing = await prisma.event.findFirst({
       where: { title: event.title },
+      include: { photos: true },
     });
-    if (existing) continue;
+    if (existing) {
+      // Repair seed photos on an older database too. The event may
+      // already be there with no photo rows, or with a photo path
+      // from an older copy of the code. Running the seed again puts
+      // the right /seed-assets path back instead of skipping it.
+      for (const filename of event.photos) {
+        const url = `/seed-assets/${filename}`;
+        const photo = existing.photos.find((ph) => ph.filename === filename);
+        if (!photo) {
+          await prisma.eventPhoto.create({
+            data: {
+              eventId: existing.id,
+              filename,
+              url,
+              mimeType: "image/svg+xml",
+              sizeBytes: 1024,
+            },
+          });
+        } else if (photo.url !== url) {
+          await prisma.eventPhoto.update({
+            where: { id: photo.id },
+            data: { url },
+          });
+        }
+      }
+      continue;
+    }
     await prisma.event.create({
       data: {
         title: event.title,
