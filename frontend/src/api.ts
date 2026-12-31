@@ -5,8 +5,43 @@ export interface User {
   name: string | null;
   username: string;
   email: string;
-  role: "ADMIN" | "USER";
+  // Role name for display, isAdmin decides the admin dashboard.
+  role: string;
+  roleId: string | null;
+  isAdmin: boolean;
   timezone: string;
+}
+
+export interface Role {
+  id: string;
+  name: string;
+  slug: string;
+  isAdmin: boolean;
+  showOnSignup: boolean;
+  userCount: number;
+  createdAt: string;
+}
+
+export interface SignupRole {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+export interface AuditLog {
+  id: string;
+  actorId: string | null;
+  actorName: string | null;
+  actorUsername: string | null;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  entityName: string | null;
+  oldValue: string | null;
+  newValue: string | null;
+  ipAddress: string | null;
+  userAgent: string | null;
+  createdAt: string;
 }
 
 export interface Category {
@@ -67,7 +102,9 @@ export interface AdminUser {
   name: string | null;
   username: string;
   email: string;
-  role: "ADMIN" | "USER";
+  role: string;
+  roleId: string | null;
+  isAdmin: boolean;
   timezone: string;
   createdAt: string;
   eventCount: number;

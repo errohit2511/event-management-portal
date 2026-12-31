@@ -9,12 +9,15 @@ import {
   saveAuth,
   savedUser,
   type EventItem,
+  type SignupRole,
   type User,
 } from "./api";
 import EventsPage from "./pages/EventsPage";
 import AdminDashboardPage from "./pages/AdminDashboardPage";
 import AdminEventsPage from "./pages/AdminEventsPage";
 import AdminUsersPage from "./pages/AdminUsersPage";
+import AdminRolesPage from "./pages/AdminRolesPage";
+import AdminAuditPage, { AUDIT_SECTIONS } from "./pages/AdminAuditPage";
 import CategoriesPage from "./pages/CategoriesPage";
 import CreateEventPage from "./pages/CreateEventPage";
 import MyEventsPage from "./pages/MyEventsPage";
@@ -27,7 +30,7 @@ import { SuccessAlert } from "./components/ui";
 // An admin never sees the website navbar, and a normal user never
 // sees any admin page.
 type WebsitePage = "events" | "create" | "mine" | "edit";
-type AdminPage = "dashboard" | "events" | "create" | "edit" | "categories" | "users";
+type AdminPage = "dashboard" | "events" | "create" | "edit" | "categories" | "users" | "roles" | "audit";
 
 export default function App() {
   const [user, setUser] = useState<User | null>(savedUser());
@@ -68,7 +71,7 @@ export default function App() {
     return <AuthPage notice={notice} onLogin={(u) => { setNotice(""); setUser(u); }} />;
   }
 
-  if (user.role === "ADMIN") {
+  if (user.isAdmin) {
     return <AdminLayout user={user} onLogout={handleLogout} />;
   }
   return <WebsiteLayout user={user} onLogout={handleLogout} />;
@@ -244,6 +247,18 @@ function NavIcon({ page }: { page: AdminPage }) {
         <path d="M16 5.2a3.5 3.5 0 0 1 0 5.9M17.8 15.3c2 .7 3.3 2.3 3.7 4.7" />
       </>
     ),
+    roles: (
+      <>
+        <path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z" />
+        <path d="m9 12 2 2 4-4" />
+      </>
+    ),
+    audit: (
+      <>
+        <path d="M6 3h9l4 4v14H6z" />
+        <path d="M15 3v4h4M9 12h6M9 16h6" />
+      </>
+    ),
   };
   return (
     <svg
@@ -277,6 +292,7 @@ const ADMIN_NAV: { section: string; items: { page: AdminPage; label: string }[] 
       { page: "create", label: "Create event" },
       { page: "categories", label: "Categories" },
       { page: "users", label: "Users" },
+      { page: "roles", label: "Roles" },
     ],
   },
 ];
@@ -288,6 +304,8 @@ const ADMIN_TITLES: Record<AdminPage, string> = {
   edit: "Edit event",
   categories: "Categories",
   users: "Users",
+  roles: "Roles",
+  audit: "Audit",
 };
 
 function AdminLayout({ user, onLogout }: { user: User; onLogout: () => void }) {
@@ -296,6 +314,7 @@ function AdminLayout({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [notice, setNotice] = useState("");
   const [editing, setEditing] = useState<EventItem | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [auditEntity, setAuditEntity] = useState("");
   const { detailId, openDetail, closeDetail } = useEventDetailRoute();
 
   const go = (next: AdminPage) => {
@@ -304,8 +323,25 @@ function AdminLayout({ user, onLogout }: { user: User; onLogout: () => void }) {
     setMenuOpen(false);
   };
 
+  // While the mobile menu is open the page behind it does not scroll.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [menuOpen]);
+
   return (
     <div className="admin-layout">
+      {menuOpen && (
+        <button
+          className="admin-menu-overlay"
+          aria-label="Close menu"
+          onClick={() => setMenuOpen(false)}
+        />
+      )}
       <aside className={`admin-sidebar${menuOpen ? " open" : ""}`}>
         <div className="admin-brand">
           <span className="brand-mark" aria-hidden="true">E</span>
@@ -324,6 +360,16 @@ function AdminLayout({ user, onLogout }: { user: User; onLogout: () => void }) {
             </svg>
           </button>
         </div>
+        <button
+          className="admin-menu-close"
+          aria-label="Close menu"
+          onClick={() => setMenuOpen(false)}
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+          Close
+        </button>
         {ADMIN_NAV.map((group) => (
           <div key={group.section}>
             <div className="admin-nav-label">{group.section}</div>
@@ -341,6 +387,27 @@ function AdminLayout({ user, onLogout }: { user: User; onLogout: () => void }) {
             </nav>
           </div>
         ))}
+        <div>
+          <div className="admin-nav-label">Audit</div>
+          <nav className="admin-nav" aria-label="Audit">
+            {AUDIT_SECTIONS.map((section) => (
+              <button
+                key={section.key || "all"}
+                className={
+                  page === "audit" && auditEntity === section.key
+                    ? "active audit-sub"
+                    : "audit-sub"
+                }
+                onClick={() => {
+                  setAuditEntity(section.key);
+                  go("audit");
+                }}
+              >
+                {section.label}
+              </button>
+            ))}
+          </nav>
+        </div>
         <div className="admin-sidebar-foot">
           <div className="admin-user">
             <span className="avatar" aria-hidden="true">{user.username.charAt(0)}</span>
@@ -357,6 +424,16 @@ function AdminLayout({ user, onLogout }: { user: User; onLogout: () => void }) {
 
       <div className="admin-main">
         <header className="admin-topbar">
+          <button
+            className="admin-topbar-menu"
+            aria-label="Open menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen(true)}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          </button>
           <nav className="breadcrumb" aria-label="Breadcrumb">
             <span>Admin</span>
             <span className="sep" aria-hidden="true">/</span>
@@ -439,6 +516,13 @@ function AdminLayout({ user, onLogout }: { user: User; onLogout: () => void }) {
           )}
           {!detailId && page === "categories" && <CategoriesPage />}
           {!detailId && page === "users" && <AdminUsersPage />}
+          {!detailId && page === "roles" && <AdminRolesPage />}
+          {!detailId && page === "audit" && (
+            <AdminAuditPage
+              entityType={auditEntity}
+              onEntityTypeChange={setAuditEntity}
+            />
+          )}
         </main>
       </div>
     </div>
@@ -601,8 +685,21 @@ function SignupForm({
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [roles, setRoles] = useState<SignupRole[]>([]);
+  const [roleId, setRoleId] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  // Only roles the admin has opened for signup are listed here.
+  // Admin is never one of them.
+  useEffect(() => {
+    api<{ roles: SignupRole[] }>("/api/auth/signup-roles")
+      .then((d) => {
+        setRoles(d.roles);
+        setRoleId(d.roles[0]?.id ?? "");
+      })
+      .catch(() => setRoles([]));
+  }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -617,7 +714,7 @@ function SignupForm({
         "/api/auth/register",
         {
           method: "POST",
-          body: { name, username, password, timezone: browserTimezone() },
+          body: { name, username, password, roleId: roleId || undefined, timezone: browserTimezone() },
         }
       );
       saveAuth(data.token, data.sessionId, data.user);
@@ -665,6 +762,21 @@ function SignupForm({
           3 to 30 characters. Letters, numbers, dots, dashes and underscores.
         </small>
       </label>
+      {roles.length > 0 && (
+        <label>
+          I am joining as
+          <select value={roleId} onChange={(e) => setRoleId(e.target.value)}>
+            {roles.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </select>
+          <small className="field-hint">
+            Pick the role that fits you. An admin can change it later.
+          </small>
+        </label>
+      )}
       <label>
         Password
         <input
