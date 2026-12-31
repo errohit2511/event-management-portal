@@ -543,6 +543,10 @@ router.delete("/roles/:id", asyncHandler(async (req: AuthRequest, res) => {
 // Filters: entityType (event/user/category/role/auth), action,
 // actorId, from, to (dates), search (actor or entity name).
 // Paged: page and limit, newest first.
+// A signup is written with entityType "auth" (it belongs with
+// logins), but a new account is also a user being created, so the
+// Users section includes signups too. Without this, someone who
+// signed up never showed under Users, only under Login.
 router.get("/audit", asyncHandler(async (req: AuthRequest, res) => {
   const entityType = typeof req.query.entityType === "string" ? req.query.entityType : "";
   const action = typeof req.query.action === "string" ? req.query.action : "";
@@ -559,27 +563,39 @@ router.get("/audit", asyncHandler(async (req: AuthRequest, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
 
+  const section =
+    entityType === "user"
+      ? { OR: [{ entityType: "user" }, { action: "auth.signup" }] }
+      : entityType
+        ? { entityType }
+        : {};
   const where = {
-    ...(entityType ? { entityType } : {}),
-    ...(action ? { action } : {}),
-    ...(actorId ? { actorId } : {}),
-    ...(from || to
-      ? {
-          createdAt: {
-            ...(from ? { gte: from } : {}),
-            ...(to ? { lte: to } : {}),
-          },
-        }
-      : {}),
-    ...(search
-      ? {
-          OR: [
-            { actorName: { contains: search, mode: "insensitive" as const } },
-            { actorUsername: { contains: search, mode: "insensitive" as const } },
-            { entityName: { contains: search, mode: "insensitive" as const } },
-          ],
-        }
-      : {}),
+    AND: [
+      section,
+      ...(action ? [{ action }] : []),
+      ...(actorId ? [{ actorId }] : []),
+      ...(from || to
+        ? [
+            {
+              createdAt: {
+                ...(from ? { gte: from } : {}),
+                ...(to ? { lte: to } : {}),
+              },
+            },
+          ]
+        : []),
+      ...(search
+        ? [
+            {
+              OR: [
+                { actorName: { contains: search, mode: "insensitive" as const } },
+                { actorUsername: { contains: search, mode: "insensitive" as const } },
+                { entityName: { contains: search, mode: "insensitive" as const } },
+              ],
+            },
+          ]
+        : []),
+    ],
   };
 
   const [total, logs] = await Promise.all([

@@ -170,7 +170,7 @@ router.get("/mine", requireAuth, asyncHandler(async (req: AuthRequest, res) => {
   res.json({ timezone, events: events.map((e) => presentEvent(e, timezone)) });
 }));
 
-// GET /api/events/admin?filter=published|unpublished|all&timezone=...
+// GET /api/events/admin?filter=published|unpublished|deleted|all&timezone=...
 // Admin list: every event with user + media info and publish filter.
 router.get(
   "/admin",
@@ -179,16 +179,22 @@ router.get(
   asyncHandler(async (req: AuthRequest, res) => {
     const timezone = viewerTimezone(req);
     const filter = (req.query.filter as string) || "all";
-    if (!["all", "published", "unpublished"].includes(filter)) {
-      return res.status(400).json({ error: "Filter must be all, published or unpublished" });
+    if (!["all", "published", "unpublished", "deleted"].includes(filter)) {
+      return res.status(400).json({
+        error: "Filter must be all, published, unpublished or deleted",
+      });
     }
     const now = new Date();
+    // These match the dashboard stat cards exactly, so clicking a
+    // card opens the same set of events the number counted.
     const where =
       filter === "published"
-        ? { publishAt: { lte: now } }
+        ? { deletedAt: null, publishAt: { lte: now } }
         : filter === "unpublished"
-          ? { publishAt: { gt: now } }
-          : {};
+          ? { deletedAt: null, publishAt: { gt: now } }
+          : filter === "deleted"
+            ? { deletedAt: { not: null } }
+            : { deletedAt: null };
     const events = await prisma.event.findMany({
       where,
       include: eventInclude,
