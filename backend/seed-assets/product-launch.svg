@@ -1,10 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675">
-  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" stop-color="#0b4f3a"/><stop offset="1" stop-color="#067647"/>
-  </linearGradient></defs>
-  <rect width="1200" height="675" fill="url(#g)"/>
+  <rect width="1200" height="675" fill="#365314"/>
   <circle cx="1050" cy="90" r="220" fill="#ffffff" opacity="0.10"/>
   <circle cx="120" cy="610" r="180" fill="#ffffff" opacity="0.08"/>
+  <rect x="80" y="238" width="72" height="8" rx="4" fill="#ffffff" opacity="0.85"/>
   <text x="80" y="330" font-family="Arial, sans-serif" font-size="58" font-weight="bold" fill="#ffffff">Product Launch</text>
-  <text x="82" y="395" font-family="Arial, sans-serif" font-size="30" fill="#ffffff" opacity="0.85">Scheduled announcement</text>
+  <text x="82" y="395" font-family="Arial, sans-serif" font-size="30" fill="#ffffff" opacity="0.85">New release · Live demo</text>
 </svg>
