@@ -13,8 +13,8 @@ import {
   type User,
 } from "./api";
 import EventsPage from "./pages/EventsPage";
-import AdminDashboardPage from "./pages/AdminDashboardPage";
-import AdminEventsPage from "./pages/AdminEventsPage";
+import AdminDashboardPage, { type StatTarget } from "./pages/AdminDashboardPage";
+import AdminEventsPage, { type AdminEventFilter } from "./pages/AdminEventsPage";
 import AdminUsersPage from "./pages/AdminUsersPage";
 import AdminRolesPage from "./pages/AdminRolesPage";
 import AdminAuditPage, { AUDIT_SECTIONS } from "./pages/AdminAuditPage";
@@ -315,6 +315,8 @@ function AdminLayout({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [editing, setEditing] = useState<EventItem | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [auditEntity, setAuditEntity] = useState("");
+  const [eventsFilter, setEventsFilter] = useState<AdminEventFilter>("all");
+  const [eventsKey, setEventsKey] = useState(0);
   const { detailId, openDetail, closeDetail } = useEventDetailRoute();
 
   const go = (next: AdminPage) => {
@@ -370,6 +372,10 @@ function AdminLayout({ user, onLogout }: { user: User; onLogout: () => void }) {
           </svg>
           Close
         </button>
+        {/* Only this middle part scrolls. The brand stays at the top
+            and the user chip with Logout stays at the bottom, so a
+            long menu never spills past the dark sidebar. */}
+        <div className="admin-sidebar-scroll">
         {ADMIN_NAV.map((group) => (
           <div key={group.section}>
             <div className="admin-nav-label">{group.section}</div>
@@ -407,6 +413,7 @@ function AdminLayout({ user, onLogout }: { user: User; onLogout: () => void }) {
               </button>
             ))}
           </nav>
+        </div>
         </div>
         <div className="admin-sidebar-foot">
           <div className="admin-user">
@@ -479,10 +486,22 @@ function AdminLayout({ user, onLogout }: { user: User; onLogout: () => void }) {
             />
           )}
           {!detailId && page === "dashboard" && (
-            <AdminDashboardPage onOpenEvents={() => go("events")} onOpen={openDetail} />
+            <AdminDashboardPage
+              onOpenEvents={() => { setEventsFilter("all"); setEventsKey((k) => k + 1); go("events"); }}
+              onOpenTarget={(target: StatTarget) => {
+                if (target.page === "events") {
+                  setEventsFilter(target.filter);
+                  setEventsKey((k) => k + 1);
+                }
+                go(target.page);
+              }}
+              onOpen={openDetail}
+            />
           )}
           {!detailId && page === "events" && (
             <AdminEventsPage
+              key={eventsKey}
+              initialFilter={eventsFilter}
               externalSearch={search}
               onOpen={openDetail}
               onEdit={(event) => {

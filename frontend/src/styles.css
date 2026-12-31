@@ -448,11 +448,12 @@ td .clamp, .clamp {
   width: 100%; aspect-ratio: 16 / 9; height: auto;
   object-fit: cover; display: block; background: var(--surface-3);
 }
-.event-photo.placeholder {
-  display: grid; place-items: center; aspect-ratio: 16 / 9;
-  background: var(--surface-3); color: var(--muted);
-  font-weight: 650; font-size: var(--text-md);
+.event-photo.placeholder, .gallery-photo.placeholder {
+  display: grid; place-content: center; justify-items: center; gap: 4px;
+  aspect-ratio: 16 / 9; color: #fff; text-align: center; padding: var(--s-4);
 }
+.cover-letter { font-size: 56px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; }
+.cover-category { font-size: var(--text-sm); font-weight: 650; opacity: 0.88; }
 .event-media .chip {
   position: absolute; top: 12px; left: 12px;
   background: var(--surface); color: var(--ink);
@@ -487,12 +488,32 @@ td .clamp, .clamp {
    ============================================================ */
 .admin-layout { display: grid; grid-template-columns: 256px minmax(0, 1fr); min-height: 100vh; }
 .admin-sidebar {
-  position: sticky; top: 0; height: 100vh; min-width: 0;
-  display: flex; flex-direction: column;
+  position: sticky; top: 0; height: 100vh; height: 100dvh; min-width: 0;
+  display: flex; flex-direction: column; overflow: hidden;
   padding: var(--s-6) var(--s-4) var(--s-4);
   background: var(--sidebar); color: #d8d2c6;
   border-right: 1px solid #2b241b;
 }
+/* The menu scrolls on its own inside the sidebar. Before this, a
+   long menu (the audit sub menu made it long) ran past the bottom
+   of the dark sidebar and the last items sat on the light page
+   background, unreadable. Brand and footer stay pinned. */
+.admin-sidebar-scroll {
+  flex: 1; min-height: 0; overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-right: -8px; padding-right: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+.admin-sidebar-scroll::-webkit-scrollbar { width: 6px; }
+.admin-sidebar-scroll::-webkit-scrollbar-track { background: transparent; }
+.admin-sidebar-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18); border-radius: 999px;
+}
+.admin-sidebar-scroll:hover::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.34);
+}
+.admin-brand, .admin-sidebar-foot { flex: none; }
 .admin-brand { padding: 2px 10px var(--s-5); border-bottom: 1px solid rgba(255, 255, 255, 0.09); margin-bottom: var(--s-5); }
 .admin-brand .brand { color: #fff; }
 .admin-brand .brand small { color: #a39a8d; }
@@ -515,7 +536,7 @@ td .clamp, .clamp {
 .admin-nav button:hover .admin-nav-svg { color: #fff; }
 
 .admin-sidebar-foot {
-  margin-top: auto; display: grid; gap: 10px;
+  display: grid; gap: 10px;
   padding-top: var(--s-4); border-top: 1px solid rgba(255, 255, 255, 0.09);
 }
 .admin-user {
@@ -552,6 +573,26 @@ button.admin-logout:hover { background: rgba(255, 255, 255, 0.07); border-color:
   margin-bottom: 0; height: 100%; padding: var(--s-5);
   display: flex; flex-direction: column; gap: 2px;
 }
+/* Whole stat card is the click target, opening the filtered list
+   behind the number. */
+button.stat-card-link {
+  width: 100%; text-align: left; align-items: stretch;
+  font: inherit; color: inherit; cursor: pointer;
+  transition: border-color var(--transition), box-shadow var(--transition), transform var(--transition);
+}
+button.stat-card-link:hover {
+  border-color: var(--border-strong); box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+}
+button.stat-card-link:focus-visible {
+  outline: 3px solid var(--accent-ring); outline-offset: 2px;
+}
+.stat-view {
+  display: inline-flex; align-items: center; gap: 6px;
+  margin-top: var(--s-3); font-size: var(--text-sm);
+  font-weight: 700; color: var(--accent);
+}
+.clickable-row { cursor: pointer; }
 .stat-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); margin-bottom: var(--s-3); }
 .stat-icon {
   display: grid; place-items: center; width: 36px; height: 36px;
@@ -570,16 +611,29 @@ button.admin-logout:hover { background: rgba(255, 255, 255, 0.07); border-color:
 .categories-layout .card { margin-bottom: 0; }
 .categories-side { position: sticky; top: 84px; }
 .tree { list-style: none; margin: 0; padding: 0; }
-.tree ul { list-style: none; margin: 0 0 0 14px; padding: 0 0 0 18px; border-left: 1px solid var(--border); }
+/* Guide line plus indent, so it is clear which category sits
+   inside which. */
+.tree ul {
+  list-style: none; margin: 0 0 0 14px; padding: 0 0 0 18px;
+  border-left: 2px solid #ddd2bf;
+}
 .tree-row {
   display: flex; align-items: center; justify-content: space-between; gap: var(--s-3);
+  flex-wrap: wrap;
   padding: 9px 10px; border-radius: var(--radius-sm); min-height: 44px;
 }
 .tree-row:hover { background: var(--surface-2); }
 .tree-row .cat-name { display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; }
 .tree-row .cat-dot { width: 7px; height: 7px; border-radius: 2px; background: var(--accent-bright); flex: none; }
 .tree-row .small-btn { min-width: 72px; flex: none; }
-.tree-actions { display: flex; gap: 8px; flex: none; }
+.tree-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.parent-help { margin: -4px 0 0; line-height: 1.5; }
+.parent-preview {
+  display: grid; gap: 2px; padding: 10px 12px;
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.parent-preview strong { font-size: var(--text-sm); color: var(--ink-2); word-break: break-word; }
 
 /* Create event: form sections + live preview */
 .create-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--s-5); align-items: start; }
@@ -736,7 +790,7 @@ button.admin-logout:hover { background: rgba(255, 255, 255, 0.07); border-color:
     position: fixed; top: 0; left: 0; bottom: 0; z-index: 60;
     width: min(60vw, 300px); min-width: 232px; height: 100dvh;
     padding: var(--s-5) var(--s-4) var(--s-4);
-    overflow-y: auto;
+    overflow: hidden;
     transform: translateX(-105%);
     transition: transform 0.28s ease;
     box-shadow: 18px 0 44px rgba(24, 18, 12, 0.28);
@@ -771,14 +825,20 @@ button.admin-logout:hover { background: rgba(255, 255, 255, 0.07); border-color:
     white-space: nowrap;
   }
   .admin-sidebar-foot {
-    margin-top: auto; padding-top: var(--s-4);
+    padding-top: var(--s-4);
     display: grid; gap: 10px;
   }
+  .admin-menu-close { flex: none; }
   button.admin-logout { width: 100%; min-height: 44px; }
 
-  .admin-topbar { gap: 10px; padding: 10px 16px; }
+  .admin-topbar { gap: 8px 10px; padding: 8px 14px 10px; }
   .admin-topbar .primary { margin-left: auto; min-height: 42px; padding: 8px 14px; }
-  .breadcrumb { font-size: var(--text-sm); }
+  .breadcrumb { font-size: var(--text-sm); flex: 1; min-width: 0; }
+  /* Search sits on its own slim row under the breadcrumb instead
+     of squeezing next to the Create event button. */
+  .admin-topbar .search-field { order: 3; flex-basis: 100%; max-width: none; margin-left: 0; }
+  .admin-topbar .search-field input { min-height: 40px; padding-top: 8px; padding-bottom: 8px; }
+  html { scroll-padding-top: 132px; }
 }
 
 @media (max-width: 720px) {
@@ -823,40 +883,37 @@ button.admin-logout:hover { background: rgba(255, 255, 255, 0.07); border-color:
   .stat-value { font-size: 27px; }
   .stat-hint { font-size: 12.5px; }
 
-  /* Tables become card lists — no sideways scrolling, no cut columns */
-  .table-wrap.responsive { padding: 0; overflow: visible; background: transparent; border: none; box-shadow: none; margin-top: 0; }
-  .table-wrap.responsive table { min-width: 0; display: block; }
-  .table-wrap.responsive thead { display: none; }
-  .table-wrap.responsive tbody { display: grid; gap: 12px; }
-  .table-wrap.responsive tr {
-    display: block; background: var(--surface);
-    border: 1px solid var(--border); border-radius: var(--radius);
-    box-shadow: var(--shadow-sm); padding: 6px 16px 14px;
+  /* Tables stay tables on mobile. The table scrolls sideways
+     inside its own box, the page itself never moves sideways, and
+     the first column stays pinned so you always know which row
+     you are reading. This is the pattern admin panels use for
+     data you compare across rows. */
+  .table-wrap.responsive {
+    overflow-x: auto; -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin; margin-top: var(--s-3);
   }
-  .table-wrap.responsive td {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: var(--s-4); padding: 9px 0; border-bottom: 1px solid #f2ede3;
-    text-align: right; overflow-wrap: anywhere;
+  .table-wrap.responsive table { min-width: 760px; font-size: 13.5px; }
+  .table-wrap.responsive th, .table-wrap.responsive td {
+    padding: 11px 12px; vertical-align: middle;
   }
-  .table-wrap.responsive td::before {
-    content: attr(data-label); flex: none; text-align: left; margin-right: auto;
-    font-size: 11px; font-weight: 700; letter-spacing: 0.07em;
-    text-transform: uppercase; color: var(--muted);
+  .table-wrap.responsive th:first-child,
+  .table-wrap.responsive td:first-child {
+    position: sticky; left: 0; z-index: 2;
+    background: var(--surface);
+    box-shadow: inset -1px 0 0 var(--border);
+    min-width: 176px; max-width: 220px;
   }
-  .table-wrap.responsive td.cell-main {
-    display: block; text-align: left; padding: 12px 0 10px;
+  .table-wrap.responsive thead th:first-child { background: var(--surface-2); z-index: 3; }
+  .table-wrap.responsive td.cell-main .clamp { max-width: 220px; }
+  .table-wrap.responsive .thumbs img { width: 40px; height: 40px; }
+  .table-wrap.responsive::before {
+    content: "Swipe sideways to see all columns";
+    position: sticky; left: 0; display: block; width: fit-content;
+    padding: 8px 12px 0; font-size: 12px; color: var(--muted);
   }
-  .table-wrap.responsive td.cell-main::before { content: none; }
-  .table-wrap.responsive td.cell-main .clamp { max-width: none; }
-  .table-wrap.responsive td.cell-actions { display: block; border-bottom: none; padding-bottom: 2px; }
-  .table-wrap.responsive td[data-label="Created by"] { flex-wrap: wrap; row-gap: 0; }
-  .table-wrap.responsive td[data-label="Created by"] .muted { flex-basis: 100%; text-align: right; }
-  .table-wrap.responsive td.cell-actions::before { content: none; }
-  .table-wrap.responsive td:last-child { border-bottom: none; }
-  .table-wrap.responsive .thumbs { justify-content: flex-end; margin-top: 0; }
-  .table-wrap.responsive .thumbs img { width: 52px; height: 52px; }
-  .actions { max-width: none; }
-  .actions button { flex: 1 1 30%; min-width: 0; min-height: 44px; padding: 8px 6px; }
+  .actions { max-width: none; flex-direction: row; flex-wrap: wrap; }
+  .actions button { flex: 1 1 30%; min-width: 96px; min-height: 42px; padding: 8px 6px; }
   .users-form-grid { grid-template-columns: minmax(0, 1fr); }
   .row-actions .small-btn { flex: 1 1 40%; min-height: 44px; }
 
@@ -969,10 +1026,6 @@ td .event-title-btn { font-size: var(--text-base); }
 
 .gallery { position: relative; border-radius: var(--radius-lg); overflow: hidden; border: 1px solid var(--border); background: var(--surface-3); }
 .gallery-photo { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; }
-.gallery-photo.placeholder {
-  display: grid; place-items: center; aspect-ratio: 16 / 9;
-  color: var(--muted); font-weight: 650; font-size: var(--text-lg);
-}
 .gallery-nav {
   position: absolute; top: 50%; transform: translateY(-50%);
   width: 42px; height: 42px; min-height: 42px; padding: 0;
@@ -1074,12 +1127,65 @@ td .event-title-btn { font-size: var(--text-base); }
 .audit-detail dd { margin: 4px 0 0; word-break: break-word; }
 .audit-pager { display: flex; align-items: center; justify-content: center; gap: var(--s-4); margin-top: var(--s-4); }
 @media (max-width: 720px) {
-  .audit-toolbar .search-field, .audit-filter { flex: 1 1 100%; }
-  .audit-sections button { min-height: 44px; }
+  /* Audit tabs scroll in one row instead of wrapping with one
+     lonely tab on the second line. */
+  .audit-sections {
+    display: flex; flex-wrap: nowrap; width: 100%; height: auto;
+    overflow-x: auto; -webkit-overflow-scrolling: touch;
+    scrollbar-width: none; border-radius: 14px;
+  }
+  .audit-sections::-webkit-scrollbar { display: none; }
+  .audit-sections button {
+    flex: none; min-height: 44px; padding: 0 16px; white-space: nowrap;
+  }
+  /* Compact audit filter: search and action full width, the two
+     dates side by side, so it stops eating half the screen. */
+  .audit-toolbar {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+    padding: 14px;
+  }
+  .audit-toolbar .search-field { grid-column: 1 / -1; }
+  .audit-toolbar .audit-filter:first-of-type { grid-column: 1 / -1; }
+  .audit-filter select, .audit-filter input { min-height: 44px; }
+  .audit-toolbar .clear-filters { grid-column: 1 / -1; min-height: 42px; }
 }
 @media (max-width: 720px) {
-  .table-wrap.responsive tr.audit-detail-row { margin-top: -8px; }
-  .table-wrap.responsive .audit-detail-row td { display: block; text-align: left; }
-  .table-wrap.responsive .audit-detail-row td::before { content: none; }
-  .audit-detail { grid-template-columns: 1fr; }
+  .audit-detail { grid-template-columns: 1fr 1fr; }
+}
+
+/* Row actions: icon buttons plus a three dot menu, same in every
+   table. Replaces the tall stack of full width buttons. */
+.row-actions-menu { display: inline-flex; align-items: center; gap: 4px; }
+.icon-btn {
+  display: grid; place-items: center; width: 36px; height: 36px;
+  min-height: 36px; padding: 0; border-radius: 9px;
+  background: transparent; border: 1px solid transparent;
+  box-shadow: none; color: var(--ink-2);
+}
+.icon-btn:hover { background: var(--surface-3); border-color: var(--border); color: var(--ink); }
+.icon-btn:focus-visible { outline: 3px solid var(--accent-ring); outline-offset: 1px; }
+.icon-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.action-menu {
+  position: fixed; z-index: 90; display: grid; min-width: 216px;
+  padding: 6px; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 12px;
+  box-shadow: var(--shadow-md);
+}
+.action-menu button {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  min-height: 42px; padding: 9px 12px; text-align: left;
+  background: transparent; border: none; border-radius: 8px;
+  box-shadow: none; color: var(--ink-2); font-size: var(--text-sm);
+  font-weight: 550;
+}
+.action-menu button:hover { background: var(--surface-2); color: var(--ink); }
+.action-menu button.danger { color: #b42318; }
+.action-menu button.danger:hover { background: var(--danger-soft); color: #b42318; }
+.action-menu button:disabled { opacity: 0.45; cursor: not-allowed; }
+.action-menu-sep { display: block; height: 1px; margin: 5px 8px; background: var(--border); }
+td.cell-actions { width: 1%; white-space: nowrap; }
+@media (max-width: 720px) {
+  .icon-btn { width: 42px; height: 42px; min-height: 42px; }
+  .action-menu { min-width: 224px; }
+  .action-menu button { min-height: 46px; }
 }

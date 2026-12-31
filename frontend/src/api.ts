@@ -170,7 +170,10 @@ export const TIMEZONES = [
 // Prefix the API origin so images load even when the frontend is
 // served from a different port than the backend.
 export function photoUrl(url: string): string {
-  return url.startsWith("http") ? url : `${API_URL}${url}`;
+  if (url.startsWith("http") || url.startsWith("blob:") || url.startsWith("data:")) {
+    return url;
+  }
+  return `${API_URL}${url.startsWith("/") ? url : `/${url}`}`;
 }
 
 export interface RecentEvent {
