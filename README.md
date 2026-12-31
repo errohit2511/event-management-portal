@@ -177,6 +177,14 @@ and database name `eventportal`. These are exactly the values in
 Open a terminal in the project root and run these commands **one by
 one, in this order**. Do not skip any of them.
 
+> **Already ran an older copy of this code on this machine?**
+> Read "If the database already exists from an earlier run" below
+> before you run the seed. With an old database and new code, run
+> `npx prisma db push` first, then `npm run seed`, then
+> `npm run dev`. If you run the seed first it will stop with a
+> missing table or missing column error, because the database does
+> not have the new tables and columns yet.
+
 ```bash
 cd backend
 cp .env.example .env
@@ -203,16 +211,38 @@ What each command does:
 
 This happens when you ran an older copy of the code before and the
 database is still sitting on your machine, but the code you have now
-is newer. The tables are there, only some column the new code
-expects is missing. Login then fails with an error like this:
+is newer, for example after pulling the latest code from GitHub.
+The old tables are there, but a table or a column the new code
+expects is missing. The seed then stops with an error like this:
+
+```
+The table `public.Role` does not exist in the current database.
+```
+
+Or login fails with an error like this:
+
+```
+The column `User.roleId` does not exist in the current database.
+```
+
+Older updates gave the same kind of error for other columns, for
+example:
 
 ```
 The column `User.name` does not exist in the current database.
 ```
 
+All three errors mean the same thing: the database is older than
+the code. The fix is to bring the database in line with the code
+before anything else. The order matters here. Run `db push`
+first, then the seed, then the server. If you run the seed first,
+it will stop on the missing table, and login will keep failing on
+the missing column.
+
 The same fix works if migrate complains about schema drift, or any
-other column is reported missing. Do not run migrate again. Run
-these three commands in the `backend` folder instead:
+other table or column is reported missing. Do not run migrate
+again. Run these three commands in the `backend` folder, in this
+order:
 
 ```bash
 npx prisma db push
@@ -300,7 +330,9 @@ its publish time — check it in the admin dashboard under
 | Login says the username or password is wrong | The demo accounts are created by the seed. Make sure the database is running, then run `npm run seed` in the `backend` folder and log in with the details in step 4. |
 | Website opens on localhost:5173 but no events load | The frontend is running but the backend is not. Check the backend terminal from step 2 — it should be running on http://localhost:4000. Start it again with `cd backend` and `npm run dev` if needed. |
 | Migrate complains about schema drift | The database already has tables from an earlier run. Use `npx prisma db push` instead of migrate, then `npm run seed` and `npm run dev`. |
-| `The column User.name does not exist in the current database` (or any column reported missing) | Your database was made by an older copy of the code, so a column the new code needs is not there yet. In the `backend` folder run `npx prisma db push` to bring the database in line with the code, then `npm run seed`, then `npm run dev`. Old data is not wiped. See "If the database already exists from an earlier run" in step 2. |
+| `The table public.Role does not exist in the current database` (seed stops with this) | You pulled new code but the database is still from an older run, so the new Role table is not there yet. Do not run the seed again yet. In the `backend` folder run `npx prisma db push` first, then `npm run seed`, then `npm run dev`. Old data is not wiped. See "If the database already exists from an earlier run" in step 2. |
+| `The column User.roleId does not exist in the current database` (login fails with this) | Same cause: new code, old database. The User table does not have the new roleId column yet. In the `backend` folder run `npx prisma db push` first, then `npm run seed`, then `npm run dev`. |
+| `The column User.name does not exist in the current database` (or any other table or column reported missing) | Your database was made by an older copy of the code, so a table or column the new code needs is not there yet. In the `backend` folder run `npx prisma db push` to bring the database in line with the code, then `npm run seed`, then `npm run dev`, in that order. Old data is not wiped. See "If the database already exists from an earlier run" in step 2. |
 
 ### Testing single login at a time
 
