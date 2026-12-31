@@ -8,6 +8,7 @@ export interface TokenPayload {
   userId: string;
   username: string;
   role: string;
+  isAdmin: boolean;
   sessionId: string;
 }
 
