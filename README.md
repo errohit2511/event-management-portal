@@ -154,17 +154,44 @@ What each command does:
 | `cp .env.example .env` | Creates your settings file `backend/.env` (database connection, JWT secret, port). **Without this file the server refuses to start** and stops with `Missing DATABASE_URL`. On Windows Command Prompt use `copy .env.example .env` instead. |
 | `npm install` | Downloads all the backend libraries (Express, Prisma, Socket.IO and the rest). Takes a minute the first time. |
 | `npx prisma generate` | Builds the Prisma client, the code the backend uses to talk to the database. **If you skip this step, both `npm run seed` and `npm run dev` fail** with "@prisma/client did not initialize yet". |
-| `npx prisma migrate dev --name init` | Creates the database tables (users, categories, events, event photos). |
+| `npx prisma migrate dev --name init` | Creates the database tables (users, categories, events, event photos). Run this the first time you set the project up, when the database is still empty. |
 | `npm run seed` | Fills the database with the demo accounts, categories and events listed below. Login will not work until this has run. |
 | `npm run dev` | Starts the backend API server on **http://localhost:4000**. Keep this terminal open — closing it stops the backend. |
 
-Two things that can go wrong here:
+**If the database already exists from an earlier run**
 
-- **Drift error on migrate:** if the database already exists from an
-  earlier run, `prisma migrate dev` may complain that the schema is
-  not in sync with the migration history. In that case run
-  `npx prisma db push` instead — it syncs the tables directly —
-  then continue with `npm run seed`.
+This happens when you ran an older copy of the code before and the
+database is still sitting on your machine, but the code you have now
+is newer. The tables are there, only some column the new code
+expects is missing. Login then fails with an error like this:
+
+```
+The column `User.name` does not exist in the current database.
+```
+
+The same fix works if migrate complains about schema drift, or any
+other column is reported missing. Do not run migrate again. Run
+these three commands in the `backend` folder instead:
+
+```bash
+npx prisma db push
+npm run seed
+npm run dev
+```
+
+What each command does:
+
+| Command | What it does |
+|---------|--------------|
+| `npx prisma db push` | Updates the database so it matches the current code. Missing columns and tables get added. Your old data stays, nothing is wiped. |
+| `npm run seed` | Fills in the demo accounts, categories and events again, so login works with the details in step 4. |
+| `npm run dev` | Starts the backend API server on **http://localhost:4000**. |
+
+On a fresh machine you will not see this error, because migrate
+creates every table and column in one go. This is only for a
+database that was made by an older copy of the code.
+
+One more thing that can go wrong here:
 - **`EADDRINUSE: address already in use :::4000`:** an older copy
   of the backend is already running on port 4000. Close that old
   terminal, or find and stop the process: on Windows
@@ -231,7 +258,8 @@ its publish time — check it in the admin dashboard under
 | `EADDRINUSE: address already in use :::4000` | An older backend is still running on port 4000. Close that terminal or stop the process (see step 2), then run `npm run dev` again. |
 | Login says the username or password is wrong | The demo accounts are created by the seed. Make sure the database is running, then run `npm run seed` in the `backend` folder and log in with the details in step 4. |
 | Website opens on localhost:5173 but no events load | The frontend is running but the backend is not. Check the backend terminal from step 2 — it should be running on http://localhost:4000. Start it again with `cd backend` and `npm run dev` if needed. |
-| Migrate complains about schema drift | The database already has tables from an earlier run. Use `npx prisma db push` instead of migrate, then `npm run seed`. |
+| Migrate complains about schema drift | The database already has tables from an earlier run. Use `npx prisma db push` instead of migrate, then `npm run seed` and `npm run dev`. |
+| `The column User.name does not exist in the current database` (or any column reported missing) | Your database was made by an older copy of the code, so a column the new code needs is not there yet. In the `backend` folder run `npx prisma db push` to bring the database in line with the code, then `npm run seed`, then `npm run dev`. Old data is not wiped. See "If the database already exists from an earlier run" in step 2. |
 
 ### Testing single login at a time
 
