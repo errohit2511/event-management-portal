@@ -60,7 +60,6 @@ const signup = await api("/api/auth/register", {
     name: "Smoke User",
     username: signupUsername,
     password: "password123",
-    role: "ADMIN",
     timezone: "Asia/Kolkata",
   },
 });
@@ -68,7 +67,7 @@ check(
   "signup creates a normal user, never an admin",
   signup.status === 201 &&
     Boolean(signup.data.token) &&
-    signup.data.user.role === "USER" &&
+    signup.data.user.role === "User" && signup.data.user.isAdmin === false &&
     signup.data.user.name === "Smoke User",
   JSON.stringify(signup.data)
 );
@@ -108,6 +107,317 @@ const child = await api("/api/categories", {
   body: { name: `Smoke Child ${Date.now()}`, parentId: parent.id },
 });
 check("nested category create", child.status === 201 && child.data.category.parentId === parent.id);
+
+// 3b. Category edit: rename, move parent, loop guards, admin only
+const renamedName = `Smoke Renamed ${Date.now()}`;
+const renamed = await api(`/api/categories/${child.data.category.id}`, {
+  method: "PUT",
+  token: tokenA,
+  body: { name: renamedName, parentId: parent.id },
+});
+check(
+  "category rename",
+  renamed.status === 200 &&
+    renamed.data.category.name === renamedName &&
+    renamed.data.category.slug.startsWith("smoke-renamed"),
+  JSON.stringify(renamed.data)
+);
+const movedTop = await api(`/api/categories/${child.data.category.id}`, {
+  method: "PUT",
+  token: tokenA,
+  body: { name: renamedName, parentId: null },
+});
+check(
+  "category moved to top level",
+  movedTop.status === 200 && movedTop.data.category.parentId === null
+);
+const movedBack = await api(`/api/categories/${child.data.category.id}`, {
+  method: "PUT",
+  token: tokenA,
+  body: { name: renamedName, parentId: parent.id },
+});
+check(
+  "category parent changed back",
+  movedBack.status === 200 && movedBack.data.category.parentId === parent.id
+);
+check(
+  "category cannot be its own parent",
+  (await api(`/api/categories/${child.data.category.id}`, {
+    method: "PUT",
+    token: tokenA,
+    body: { name: renamedName, parentId: child.data.category.id },
+  })).status === 400
+);
+const grandchild = await api("/api/categories", {
+  method: "POST",
+  token: tokenA,
+  body: { name: `Smoke Grandchild ${Date.now()}`, parentId: child.data.category.id },
+});
+check(
+  "category cannot move inside its own nested category",
+  grandchild.status === 201 &&
+    (await api(`/api/categories/${child.data.category.id}`, {
+      method: "PUT",
+      token: tokenA,
+      body: { name: renamedName, parentId: grandchild.data.category.id },
+    })).status === 400
+);
+await api(`/api/categories/${grandchild.data.category.id}`, {
+  method: "DELETE",
+  token: tokenA,
+});
+check(
+  "normal user cannot edit category",
+  (await api(`/api/categories/${child.data.category.id}`, {
+    method: "PUT",
+    token: signupToken,
+    body: { name: "Hacked Name", parentId: null },
+  })).status === 403
+);
+check(
+  "editing a missing category is 404",
+  (await api("/api/categories/does-not-exist", {
+    method: "PUT",
+    token: tokenA,
+    body: { name: "Nope Category", parentId: null },
+  })).status === 404
+);
+
+// 3c. Admin user management: add, duplicate, edit role, guards, delete
+const managedUsername = `managed${Date.now()}`;
+const managed = await api("/api/admin/users", {
+  method: "POST",
+  token: tokenA,
+  body: {
+    name: "Managed User",
+    username: managedUsername,
+    password: "password123",
+    role: "user",
+  },
+});
+check(
+  "admin adds a user",
+  managed.status === 201 && managed.data.user.role === "User" && managed.data.user.isAdmin === false,
+  JSON.stringify(managed.data)
+);
+const managedId = managed.data.user.id;
+check(
+  "duplicate username on admin add is 409",
+  (await api("/api/admin/users", {
+    method: "POST",
+    token: tokenA,
+    body: {
+      name: "Copy User",
+      username: managedUsername.toUpperCase(),
+      password: "password123",
+      role: "user",
+    },
+  })).status === 409
+);
+const promoted = await api(`/api/admin/users/${managedId}`, {
+  method: "PUT",
+  token: tokenA,
+  body: { name: "Managed Admin", role: "admin" },
+});
+check(
+  "admin edits name and promotes role",
+  promoted.status === 200 &&
+    promoted.data.user.name === "Managed Admin" &&
+    promoted.data.user.role === "Admin" && promoted.data.user.isAdmin === true
+);
+const managedLogin = await api("/api/auth/login", {
+  method: "POST",
+  body: { username: managedUsername, password: "password123" },
+});
+check(
+  "promoted user signs in as admin",
+  managedLogin.status === 200 && managedLogin.data.user.role === "Admin" && managedLogin.data.user.isAdmin === true
+);
+const demoted = await api(`/api/admin/users/${managedId}`, {
+  method: "PUT",
+  token: tokenA,
+  body: { name: "Managed Admin", role: "user" },
+});
+check(
+  "role change ends the old login token",
+  demoted.status === 200 &&
+    (await api("/api/auth/me", { token: managedLogin.data.token })).status === 401
+);
+const adminMe = await api("/api/auth/me", { token: tokenA });
+check(
+  "admin cannot delete own account",
+  (await api(`/api/admin/users/${adminMe.data.user.id}`, {
+    method: "DELETE",
+    token: tokenA,
+  })).status === 400
+);
+check(
+  "last admin cannot demote self",
+  (await api(`/api/admin/users/${adminMe.data.user.id}`, {
+    method: "PUT",
+    token: tokenA,
+    body: { name: adminMe.data.user.name, role: "user" },
+  })).status === 400
+);
+check(
+  "normal user cannot manage users",
+  (await api("/api/admin/users", {
+    method: "POST",
+    token: signupToken,
+    body: {
+      name: "Sneaky User",
+      username: `sneaky${Date.now()}`,
+      password: "password123",
+      role: "admin",
+    },
+  })).status === 403 &&
+    (await api(`/api/admin/users/${managedId}`, {
+      method: "PUT",
+      token: signupToken,
+      body: { role: "admin" },
+    })).status === 403 &&
+    (await api(`/api/admin/users/${managedId}`, {
+      method: "DELETE",
+      token: signupToken,
+    })).status === 403
+);
+check(
+  "admin deletes a user",
+  (await api(`/api/admin/users/${managedId}`, {
+    method: "DELETE",
+    token: tokenA,
+  })).status === 200
+);
+check(
+  "deleted user cannot sign in",
+  (await api("/api/auth/login", {
+    method: "POST",
+    body: { username: managedUsername, password: "password123" },
+  })).status === 401
+);
+check(
+  "editing a missing user is 404",
+  (await api("/api/admin/users/does-not-exist", {
+    method: "PUT",
+    token: tokenA,
+    body: { name: "Nope User", role: "user" },
+  })).status === 404
+);
+
+
+// 3d. Role system: signup only shows open roles, Admin never at signup,
+// admin controls the role list.
+const signupRoles = await api("/api/auth/signup-roles");
+check(
+  "signup roles list has User and never Admin",
+  signupRoles.status === 200 &&
+    signupRoles.data.roles.some((r) => r.slug === "user") &&
+    !signupRoles.data.roles.some((r) => r.slug === "admin"),
+  JSON.stringify(signupRoles.data)
+);
+const allRoles = await api("/api/admin/roles", { token: tokenA });
+const adminRole = allRoles.data.roles.find((r) => r.slug === "admin");
+check(
+  "admin role list includes Admin for add user",
+  allRoles.status === 200 && Boolean(adminRole) && adminRole.isAdmin === true
+);
+check(
+  "signup with Admin role id is refused",
+  (await api("/api/auth/register", {
+    method: "POST",
+    body: {
+      name: "Sneaky Admin",
+      username: `sneakyadmin${Date.now()}`,
+      password: "password123",
+      roleId: adminRole.id,
+    },
+  })).status === 400
+);
+check(
+  "signup asking for admin role by name is refused",
+  (await api("/api/auth/register", {
+    method: "POST",
+    body: {
+      name: "Sneaky Admin",
+      username: `sneakyadmin2${Date.now()}`,
+      password: "password123",
+      role: "admin",
+    },
+  })).status === 400
+);
+const organizerName = `Organizer ${Date.now()}`;
+const organizer = await api("/api/admin/roles", {
+  method: "POST",
+  token: tokenA,
+  body: { name: organizerName, isAdmin: false, showOnSignup: true },
+});
+check(
+  "admin creates a new signup role",
+  organizer.status === 201 && organizer.data.role.showOnSignup === true,
+  JSON.stringify(organizer.data)
+);
+const organizerSignup = await api("/api/auth/register", {
+  method: "POST",
+  body: {
+    name: "Organizer User",
+    username: `organizer${Date.now()}`,
+    password: "password123",
+    roleId: organizer.data.role.id,
+  },
+});
+check(
+  "signup user gets the picked open role, not admin",
+  organizerSignup.status === 201 &&
+    organizerSignup.data.user.role === organizerName &&
+    organizerSignup.data.user.isAdmin === false,
+  JSON.stringify(organizerSignup.data)
+);
+check(
+  "admin-access role cannot show on signup",
+  (await api("/api/admin/roles", {
+    method: "POST",
+    token: tokenA,
+    body: { name: `Super ${Date.now()}`, isAdmin: true, showOnSignup: true },
+  })).status === 400
+);
+const editedRole = await api(`/api/admin/roles/${organizer.data.role.id}`, {
+  method: "PUT",
+  token: tokenA,
+  body: { name: organizerName, isAdmin: false, showOnSignup: false },
+});
+const signupRolesAfter = await api("/api/auth/signup-roles");
+check(
+  "role edit can hide it from signup",
+  editedRole.status === 200 &&
+    !signupRolesAfter.data.roles.some((r) => r.id === organizer.data.role.id)
+);
+check(
+  "role with users cannot be deleted",
+  (await api(`/api/admin/roles/${organizer.data.role.id}`, {
+    method: "DELETE",
+    token: tokenA,
+  })).status === 409
+);
+const tempRole = await api("/api/admin/roles", {
+  method: "POST",
+  token: tokenA,
+  body: { name: `Temp ${Date.now()}`, isAdmin: false, showOnSignup: false },
+});
+check(
+  "empty role can be deleted",
+  tempRole.status === 201 &&
+    (await api(`/api/admin/roles/${tempRole.data.role.id}`, {
+      method: "DELETE",
+      token: tokenA,
+    })).status === 200
+);
+check(
+  "Admin role cannot be deleted",
+  (await api(`/api/admin/roles/${adminRole.id}`, {
+    method: "DELETE",
+    token: tokenA,
+  })).status === 400
+);
 
 // 4. Create published event with 2 photos
 const png = Buffer.from(
@@ -234,6 +544,37 @@ await api(`/api/events/${childEvent.data.event.id}?mode=permanent&confirm=true`,
   token: tokenA,
 });
 
+
+// 6d. Publish button: other user blocked, owner/admin publishes a
+// scheduled event straight into the public list, unpublish hides it.
+check(
+  "other user cannot publish someone else's event",
+  (await api(`/api/events/${future.data.event.id}/publish`, {
+    method: "POST",
+    token: signupToken,
+  })).status === 403
+);
+const publishNow = await api(`/api/events/${future.data.event.id}/publish`, {
+  method: "POST",
+  token: tokenA,
+});
+const listAfterPublish = await api("/api/events");
+check(
+  "publish button puts scheduled event in public list",
+  publishNow.status === 200 &&
+    listAfterPublish.data.events.some((e) => e.id === future.data.event.id)
+);
+const unpublish = await api(`/api/events/${future.data.event.id}/unpublish`, {
+  method: "POST",
+  token: tokenA,
+});
+const listAfterUnpublish = await api("/api/events");
+check(
+  "unpublish hides the event again",
+  unpublish.status === 200 &&
+    !listAfterUnpublish.data.events.some((e) => e.id === future.data.event.id)
+);
+
 // 7. Single login at a time: login again (browser B) kills token A
 const loginB = await api("/api/auth/login", {
   method: "POST",
@@ -272,6 +613,42 @@ await api(`/api/events/${future.data.event.id}?mode=permanent&confirm=true`, {
   method: "DELETE",
   token: tokenB,
 });
+
+
+// 12. Audit trail: event create/delete and role change are recorded,
+// normal user cannot read it, entity filter works. Audit writes are
+// fire and forget, so give them a moment to land.
+await new Promise((r) => setTimeout(r, 600));
+const auditEvents = await api(
+  "/api/admin/audit?entityType=event&search=Smoke%20Published%20Event&limit=50",
+  { token: tokenB }
+);
+check(
+  "audit has event create record",
+  auditEvents.status === 200 &&
+    auditEvents.data.logs.some((l) => l.action === "event.create")
+);
+check(
+  "audit has event delete record",
+  auditEvents.data.logs.some((l) => l.action === "event.delete")
+);
+const auditUsers = await api("/api/admin/audit?entityType=user&limit=50", {
+  token: tokenB,
+});
+check(
+  "audit has role change record",
+  auditUsers.status === 200 &&
+    auditUsers.data.logs.some((l) => l.action === "user.role_change")
+);
+check(
+  "normal user cannot read audit log",
+  (await api("/api/admin/audit", { token: signupToken })).status === 403
+);
+check(
+  "audit filter returns only that entity type",
+  auditEvents.data.logs.every((l) => l.entityType === "event") &&
+    auditEvents.data.total >= auditEvents.data.logs.length
+);
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
