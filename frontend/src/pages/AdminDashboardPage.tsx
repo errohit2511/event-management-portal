@@ -1,19 +1,34 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { api, type AdminStats, type RecentEvent } from "../api";
-import { EmptyState, ErrorAlert, Loading } from "../components/ui";
+import {
+  ConfirmDialog,
+  EmptyState,
+  ErrorAlert,
+  Loading,
+  SuccessAlert,
+  type ConfirmState,
+} from "../components/ui";
+import RowActions from "../components/RowActions";
+
+export type StatTarget =
+  | { page: "events"; filter: "all" | "published" | "unpublished" | "deleted" }
+  | { page: "categories" }
+  | { page: "users" };
 
 const CARDS: {
   key: keyof AdminStats;
   label: string;
   hint: string;
   tone: string;
+  viewLabel: string;
+  target: StatTarget;
 }[] = [
-  { key: "totalEvents", label: "Total events", hint: "All live events in the portal", tone: "accent" },
-  { key: "publishedEvents", label: "Published", hint: "Visible on the website now", tone: "green" },
-  { key: "unpublishedEvents", label: "Not published", hint: "Waiting for publish time", tone: "amber" },
-  { key: "totalCategories", label: "Categories", hint: "Including nested categories", tone: "accent" },
-  { key: "totalUsers", label: "Users", hint: "Registered accounts", tone: "accent" },
-  { key: "deletedEvents", label: "Deleted", hint: "Temporarily deleted, can be restored", tone: "red" },
+  { key: "totalEvents", label: "Total events", hint: "All live events in the portal", tone: "accent", viewLabel: "View all events", target: { page: "events", filter: "all" } },
+  { key: "publishedEvents", label: "Published", hint: "Visible on the website now", tone: "green", viewLabel: "View published", target: { page: "events", filter: "published" } },
+  { key: "unpublishedEvents", label: "Not published", hint: "Waiting for publish time", tone: "amber", viewLabel: "View not published", target: { page: "events", filter: "unpublished" } },
+  { key: "totalCategories", label: "Categories", hint: "Including nested categories", tone: "accent", viewLabel: "View categories", target: { page: "categories" } },
+  { key: "totalUsers", label: "Users", hint: "Registered accounts", tone: "accent", viewLabel: "View users", target: { page: "users" } },
+  { key: "deletedEvents", label: "Deleted", hint: "Temporarily deleted, can be restored", tone: "red", viewLabel: "View deleted", target: { page: "events", filter: "deleted" } },
 ];
 
 const STAT_ICONS: Record<string, React.ReactNode> = {
@@ -36,17 +51,23 @@ function StatIcon({ name }: { name: string }) {
 
 export default function AdminDashboardPage({
   onOpenEvents,
+  onOpenTarget,
   onOpen,
 }: {
   onOpenEvents: () => void;
+  onOpenTarget: (target: StatTarget) => void;
   onOpen: (eventId: string) => void;
 }) {
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [recent, setRecent] = useState<RecentEvent[]>([]);
   const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [confirm, setConfirm] = useState<ConfirmState | null>(null);
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    setLoading(true);
     api<{ stats: AdminStats; recentEvents: RecentEvent[] }>("/api/admin/stats")
       .then((d) => {
         setStats(d.stats);
@@ -57,6 +78,43 @@ export default function AdminDashboardPage({
       )
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(load, [load]);
+
+  function askPublish(event: RecentEvent, publish: boolean) {
+    setConfirm({
+      title: publish ? "Publish now?" : "Unpublish event?",
+      message: publish
+        ? `"${event.title}" will show in the public list straight away.`
+        : `"${event.title}" will be hidden from the public list. You can publish it again any time.`,
+      confirmLabel: publish ? "Publish now" : "Unpublish",
+      danger: !publish,
+      onConfirm: () => void togglePublish(event, publish),
+    });
+  }
+
+  async function togglePublish(event: RecentEvent, publish: boolean) {
+    setBusy(true);
+    setError("");
+    setSuccess("");
+    try {
+      await api(`/api/events/${event.id}/${publish ? "publish" : "unpublish"}`, {
+        method: "POST",
+      });
+      setConfirm(null);
+      setSuccess(
+        publish
+          ? `"${event.title}" is published and visible in the events list.`
+          : `"${event.title}" is unpublished and hidden from the public list.`
+      );
+      load();
+    } catch (e) {
+      setConfirm(null);
+      setError(e instanceof Error ? e.message : "Could not change publish state");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <section>
@@ -70,20 +128,33 @@ export default function AdminDashboardPage({
         </button>
       </div>
       <ErrorAlert message={error} />
+      <SuccessAlert message={success} />
       {loading ? (
         <Loading label="Loading dashboard..." />
       ) : (
         <>
           <div className="stats-grid">
             {CARDS.map((card) => (
-              <div key={card.key} className={`card stat-card ${card.tone}`}>
-                <div className="stat-top">
+              <button
+                key={card.key}
+                type="button"
+                className={`card stat-card stat-card-link ${card.tone}`}
+                onClick={() => onOpenTarget(card.target)}
+                aria-label={`${card.label}: ${stats ? stats[card.key] : ""}. ${card.viewLabel}`}
+              >
+                <span className="stat-top">
                   <span className="stat-icon"><StatIcon name={card.key} /></span>
                   <span className="stat-label">{card.label}</span>
-                </div>
-                <span className="stat-value">{stats ? stats[card.key] : "–"}</span>
+                </span>
+                <span className="stat-value">{stats ? stats[card.key] : "-"}</span>
                 <span className="stat-hint">{card.hint}</span>
-              </div>
+                <span className="stat-view">
+                  {card.viewLabel}
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M5 12h14M13 6l6 6-6 6" />
+                  </svg>
+                </span>
+              </button>
             ))}
           </div>
 
@@ -100,11 +171,12 @@ export default function AdminDashboardPage({
                     <th>Created by</th>
                     <th>Photos</th>
                     <th>Status</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {recent.map((event) => (
-                    <tr key={event.id}>
+                    <tr key={event.id} className="clickable-row" onClick={() => onOpen(event.id)}>
                       <td className="cell-main">
                         <button type="button" className="event-title-btn" onClick={() => onOpen(event.id)}>
                           {event.title}
@@ -118,6 +190,31 @@ export default function AdminDashboardPage({
                           {event.isPublished ? "Published" : "Not published"}
                         </span>
                       </td>
+                      <td className="cell-actions">
+                        <RowActions
+                          label={event.title}
+                          actions={[
+                            event.isPublished
+                              ? {
+                                  label: "Unpublish",
+                                  icon: "unpublish",
+                                  inline: true,
+                                  showLabel: true,
+                                  tone: "neutral",
+                                  onClick: () => askPublish(event, false),
+                                }
+                              : {
+                                  label: "Publish",
+                                  icon: "publish",
+                                  inline: true,
+                                  showLabel: true,
+                                  tone: "primary",
+                                  onClick: () => askPublish(event, true),
+                                },
+                            { label: "View", icon: "view", inline: true, onClick: () => onOpen(event.id) },
+                          ]}
+                        />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -126,6 +223,11 @@ export default function AdminDashboardPage({
           )}
         </>
       )}
+      <ConfirmDialog
+        state={confirm}
+        busy={busy}
+        onCancel={() => setConfirm(null)}
+      />
     </section>
   );
 }

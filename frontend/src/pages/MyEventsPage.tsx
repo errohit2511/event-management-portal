@@ -8,6 +8,7 @@ import {
   SuccessAlert,
   type ConfirmState,
 } from "../components/ui";
+import RowActions from "../components/RowActions";
 
 // The signed-in user's own events in every state, with delete actions.
 export default function MyEventsPage({
@@ -167,7 +168,7 @@ export default function MyEventsPage({
                     {event.photos.length > 0 ? (
                       <div className="thumbs">
                         {event.photos.map((p) => (
-                          <img key={p.id} src={photoUrl(p.url)} alt={p.filename} />
+                          <img key={p.id} src={photoUrl(p.url)} alt={p.filename} onError={(e) => { e.currentTarget.style.display = "none"; }} />
                         ))}
                       </div>
                     ) : (
@@ -185,33 +186,25 @@ export default function MyEventsPage({
                     )}
                   </td>
                   <td className="cell-actions">
-                    <div className="actions">
-                      <button onClick={() => onOpen(event.id)}>View</button>
-                      {!event.isDeleted && (
-                        <button onClick={() => onEdit(event)}>Edit</button>
-                      )}
-                      {!event.isDeleted && !event.isPublished && (
-                        <button onClick={() => askPublish(event, true)}>
-                          Publish
-                        </button>
-                      )}
-                      {!event.isDeleted && event.isPublished && (
-                        <button onClick={() => askPublish(event, false)}>
-                          Unpublish
-                        </button>
-                      )}
-                      {!event.isDeleted && (
-                        <button onClick={() => askDelete(event, "soft")}>
-                          Delete
-                        </button>
-                      )}
-                      <button
-                        className="danger"
-                        onClick={() => askDelete(event, "permanent")}
-                      >
-                        Delete permanently
-                      </button>
-                    </div>
+                    <RowActions
+                      label={event.title}
+                      actions={[
+                        { label: "View", icon: "view", inline: true, onClick: () => onOpen(event.id) },
+                        ...(!event.isDeleted
+                          ? [{ label: "Edit", icon: "edit" as const, inline: true, onClick: () => onEdit(event) }]
+                          : []),
+                        ...(!event.isDeleted && !event.isPublished
+                          ? [{ label: "Publish", icon: "publish" as const, inline: true, showLabel: true, tone: "primary" as const, onClick: () => askPublish(event, true) }]
+                          : []),
+                        ...(!event.isDeleted && event.isPublished
+                          ? [{ label: "Unpublish", icon: "unpublish" as const, inline: true, showLabel: true, tone: "neutral" as const, onClick: () => askPublish(event, false) }]
+                          : []),
+                        ...(!event.isDeleted
+                          ? [{ label: "Delete", icon: "delete" as const, danger: true, onClick: () => askDelete(event, "soft") }]
+                          : []),
+                        { label: "Delete permanently", icon: "delete", danger: true, onClick: () => askDelete(event, "permanent") },
+                      ]}
+                    />
                   </td>
                 </tr>
               ))}

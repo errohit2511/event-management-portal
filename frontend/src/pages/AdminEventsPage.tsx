@@ -8,25 +8,30 @@ import {
   SuccessAlert,
   type ConfirmState,
 } from "../components/ui";
+import RowActions from "../components/RowActions";
 
-type Filter = "all" | "published" | "unpublished";
+export type AdminEventFilter = "all" | "published" | "unpublished" | "deleted";
+type Filter = AdminEventFilter;
 
 const FILTERS: { value: Filter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "published", label: "Published" },
   { value: "unpublished", label: "Not published" },
+  { value: "deleted", label: "Deleted" },
 ];
 
 export default function AdminEventsPage({
   externalSearch = "",
+  initialFilter = "all",
   onEdit,
   onOpen,
 }: {
   externalSearch?: string;
+  initialFilter?: Filter;
   onEdit: (event: EventItem) => void;
   onOpen: (eventId: string) => void;
 }) {
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useState<Filter>(initialFilter);
   const [events, setEvents] = useState<EventItem[]>([]);
   const [search, setSearch] = useState(externalSearch);
 
@@ -242,6 +247,7 @@ export default function AdminEventsPage({
                             src={photoUrl(p.url)}
                             alt={p.filename}
                             loading="lazy"
+                            onError={(e) => { e.currentTarget.style.display = "none"; }}
                           />
                         ))}
                       </div>
@@ -255,38 +261,28 @@ export default function AdminEventsPage({
                     {event.isDeleted && <span className="badge red">Deleted</span>}
                   </td>
                   <td className="cell-actions">
-                    <div className="actions">
-                      <button onClick={() => onOpen(event.id)}>View</button>
-                      {!event.isDeleted && (
-                        <button onClick={() => onEdit(event)}>Edit</button>
-                      )}
-                      {!event.isDeleted && !event.isPublished && (
-                        <button onClick={() => askPublish(event, true)}>
-                          Publish
-                        </button>
-                      )}
-                      {!event.isDeleted && event.isPublished && (
-                        <button onClick={() => askPublish(event, false)}>
-                          Unpublish
-                        </button>
-                      )}
-                      {!event.isDeleted && (
-                        <button onClick={() => askDelete(event, "soft")}>
-                          Delete
-                        </button>
-                      )}
-                      {event.isDeleted && (
-                        <button onClick={() => void restore(event)}>
-                          Restore
-                        </button>
-                      )}
-                      <button
-                        className="danger"
-                        onClick={() => askDelete(event, "permanent")}
-                      >
-                        Delete permanently
-                      </button>
-                    </div>
+                    <RowActions
+                      label={event.title}
+                      actions={[
+                        { label: "View", icon: "view", inline: true, onClick: () => onOpen(event.id) },
+                        ...(!event.isDeleted
+                          ? [{ label: "Edit", icon: "edit" as const, inline: true, onClick: () => onEdit(event) }]
+                          : []),
+                        ...(!event.isDeleted && !event.isPublished
+                          ? [{ label: "Publish", icon: "publish" as const, inline: true, showLabel: true, tone: "primary" as const, onClick: () => askPublish(event, true) }]
+                          : []),
+                        ...(!event.isDeleted && event.isPublished
+                          ? [{ label: "Unpublish", icon: "unpublish" as const, inline: true, showLabel: true, tone: "neutral" as const, onClick: () => askPublish(event, false) }]
+                          : []),
+                        ...(event.isDeleted
+                          ? [{ label: "Restore", icon: "restore" as const, inline: true, showLabel: true, tone: "neutral" as const, onClick: () => void restore(event) }]
+                          : []),
+                        ...(!event.isDeleted
+                          ? [{ label: "Delete", icon: "delete" as const, danger: true, onClick: () => askDelete(event, "soft") }]
+                          : []),
+                        { label: "Delete permanently", icon: "delete", danger: true, onClick: () => askDelete(event, "permanent") },
+                      ]}
+                    />
                   </td>
                 </tr>
               ))}
