@@ -4,6 +4,7 @@ import path from "path";
 import fs from "fs";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
+import { writeAudit } from "../lib/audit";
 import { formatInTimezone, isValidTimezone } from "../lib/timezone";
 import {
   optionalAuth,
@@ -217,7 +218,7 @@ router.get(
 
     const isPublic = event.deletedAt === null && event.publishAt <= new Date();
     const isOwner = req.user?.userId === event.createdById;
-    const isAdmin = req.user?.role === "ADMIN";
+    const isAdmin = req.user?.isAdmin ?? false;
     if (!isPublic && !isOwner && !isAdmin) {
       // Same answer as a missing event: do not leak that a scheduled
       // or deleted event exists at this id.
@@ -322,6 +323,17 @@ router.post(
       },
       include: eventInclude,
     });
+    writeAudit(req, {
+      action: "event.create",
+      entityType: "event",
+      entityId: event.id,
+      entityName: event.title,
+      newValue: {
+        category: event.category.name,
+        publishAt: event.publishAt.toISOString(),
+        published: event.publishAt <= new Date(),
+      },
+    });
     res.status(201).json({ event: presentEvent(event, timezone) });
   })
 );
@@ -381,7 +393,7 @@ router.put(
       return res.status(404).json({ error: "Event not found" });
     }
     const isOwner = event.createdById === req.user!.userId;
-    if (!isOwner && req.user!.role !== "ADMIN") {
+    if (!isOwner && !req.user!.isAdmin) {
       cleanup();
       return res.status(403).json({ error: "You can only edit your own events" });
     }
@@ -454,6 +466,14 @@ router.put(
           .catch(() => undefined);
       }
     }
+    writeAudit(req, {
+      action: "event.update",
+      entityType: "event",
+      entityId: updated.id,
+      entityName: updated.title,
+      oldValue: { title: event.title, publishAt: event.publishAt.toISOString() },
+      newValue: { title: updated.title, publishAt: updated.publishAt.toISOString() },
+    });
     res.json({ event: presentEvent(updated, timezone) });
   })
 );
@@ -474,7 +494,7 @@ router.delete("/:id", requireAuth, asyncHandler(async (req: AuthRequest, res) =>
   if (!event) return res.status(404).json({ error: "Event not found" });
 
   const isOwner = event.createdById === req.user!.userId;
-  if (!isOwner && req.user!.role !== "ADMIN") {
+  if (!isOwner && !req.user!.isAdmin) {
     return res.status(403).json({ error: "You can only delete your own events" });
   }
 
@@ -488,12 +508,24 @@ router.delete("/:id", requireAuth, asyncHandler(async (req: AuthRequest, res) =>
       fs.promises.unlink(path.join(uploadDir, photo.filename)).catch(() => undefined);
     }
     await prisma.event.delete({ where: { id: event.id } });
+    writeAudit(req, {
+      action: "event.delete_permanent",
+      entityType: "event",
+      entityId: event.id,
+      entityName: event.title,
+    });
     return res.json({ message: "Event permanently deleted" });
   }
 
   await prisma.event.update({
     where: { id: event.id },
     data: { deletedAt: new Date() },
+  });
+  writeAudit(req, {
+    action: "event.delete",
+    entityType: "event",
+    entityId: event.id,
+    entityName: event.title,
   });
   res.json({ message: "Event temporarily deleted" });
 }));
@@ -513,7 +545,86 @@ router.post(
       where: { id: event.id },
       data: { deletedAt: null },
     });
+    writeAudit(req, {
+      action: "event.restore",
+      entityType: "event",
+      entityId: event.id,
+      entityName: event.title,
+    });
     res.json({ message: "Event restored" });
+  })
+);
+
+
+// POST /api/events/:id/publish (owner or admin)
+// Publish right now: the publish time becomes now, so the event
+// appears in the public list straight away. The rule itself does
+// not change, an event is public only when publishAt <= now.
+router.post(
+  "/:id/publish",
+  requireAuth,
+  asyncHandler(async (req: AuthRequest, res) => {
+    const event = await prisma.event.findUnique({ where: { id: req.params.id } });
+    if (!event) return res.status(404).json({ error: "Event not found" });
+    const isOwner = event.createdById === req.user!.userId;
+    if (!isOwner && !req.user!.isAdmin) {
+      return res.status(403).json({ error: "You can only publish your own events" });
+    }
+    if (event.deletedAt) {
+      return res.status(400).json({ error: "A deleted event cannot be published. Restore it first." });
+    }
+    const updated = await prisma.event.update({
+      where: { id: event.id },
+      data: { publishAt: new Date() },
+    });
+    writeAudit(req, {
+      action: "event.publish",
+      entityType: "event",
+      entityId: event.id,
+      entityName: event.title,
+      oldValue: { publishAt: event.publishAt.toISOString() },
+      newValue: { publishAt: updated.publishAt.toISOString() },
+    });
+    res.json({
+      message: "Event published",
+      event: { id: updated.id, publishAtUtc: updated.publishAt.toISOString(), isPublished: true },
+    });
+  })
+);
+
+// POST /api/events/:id/unpublish (owner or admin)
+// Hide a published event again by moving its publish time to
+// tomorrow. It can be published again any time, or edited to a
+// different schedule.
+router.post(
+  "/:id/unpublish",
+  requireAuth,
+  asyncHandler(async (req: AuthRequest, res) => {
+    const event = await prisma.event.findUnique({ where: { id: req.params.id } });
+    if (!event) return res.status(404).json({ error: "Event not found" });
+    const isOwner = event.createdById === req.user!.userId;
+    if (!isOwner && !req.user!.isAdmin) {
+      return res.status(403).json({ error: "You can only unpublish your own events" });
+    }
+    if (event.deletedAt) {
+      return res.status(400).json({ error: "A deleted event cannot be unpublished." });
+    }
+    const updated = await prisma.event.update({
+      where: { id: event.id },
+      data: { publishAt: new Date(Date.now() + 24 * 60 * 60 * 1000) },
+    });
+    writeAudit(req, {
+      action: "event.unpublish",
+      entityType: "event",
+      entityId: event.id,
+      entityName: event.title,
+      oldValue: { publishAt: event.publishAt.toISOString() },
+      newValue: { publishAt: updated.publishAt.toISOString() },
+    });
+    res.json({
+      message: "Event unpublished",
+      event: { id: updated.id, publishAtUtc: updated.publishAt.toISOString(), isPublished: false },
+    });
   })
 );
 

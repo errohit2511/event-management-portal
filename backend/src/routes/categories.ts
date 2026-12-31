@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
+import { writeAudit } from "../lib/audit";
 import { requireAdmin, requireAuth } from "../middleware/auth";
 import type { AuthRequest } from "../middleware/auth";
 import { asyncHandler } from "../middleware/async";
@@ -77,7 +78,91 @@ router.post("/", requireAuth, requireAdmin, asyncHandler(async (req: AuthRequest
   const category = await prisma.category.create({
     data: { name, slug, parentId: parentId ?? null, createdById: req.user!.userId },
   });
+  writeAudit(req, {
+    action: "category.create",
+    entityType: "category",
+    entityId: category.id,
+    entityName: category.name,
+    newValue: { parentId: category.parentId },
+  });
   res.status(201).json({ category });
+}));
+
+const updateSchema = z.object({
+  name: z.string().trim().min(2, "Category name is too short").max(80).optional(),
+  // undefined = keep the current parent, null = move to top level
+  parentId: z.string().nullable().optional(),
+});
+
+// PUT /api/categories/:id (admin) - rename and/or move to another parent
+router.put("/:id", requireAuth, requireAdmin, asyncHandler(async (req, res) => {
+  const category = await prisma.category.findUnique({ where: { id: req.params.id } });
+  if (!category) return res.status(404).json({ error: "Category not found" });
+
+  const parsed = updateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res
+      .status(400)
+      .json({ error: parsed.error.issues[0]?.message ?? "Invalid input" });
+  }
+  const { name, parentId } = parsed.data;
+
+  if (parentId) {
+    const parent = await prisma.category.findUnique({ where: { id: parentId } });
+    if (!parent) return res.status(400).json({ error: "Parent category not found" });
+    // A category cannot sit inside itself or inside one of its own
+    // nested categories, that would make a loop in the tree.
+    const all = await prisma.category.findMany({ select: { id: true, parentId: true } });
+    const subtree = new Set<string>([category.id]);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const c of all) {
+        if (c.parentId && subtree.has(c.parentId) && !subtree.has(c.id)) {
+          subtree.add(c.id);
+          grew = true;
+        }
+      }
+    }
+    if (subtree.has(parentId)) {
+      return res.status(400).json({
+        error:
+          parentId === category.id
+            ? "A category cannot be its own parent"
+            : "A category cannot be moved inside its own nested category",
+      });
+    }
+  }
+
+  const nextName = name ?? category.name;
+  // Same rule as create: duplicate names are allowed, the slug just
+  // gets a number at the end so it stays unique.
+  const baseSlug = slugify(nextName);
+  let slug = baseSlug;
+  let counter = 2;
+  for (;;) {
+    const clash = await prisma.category.findUnique({ where: { slug } });
+    if (!clash || clash.id === category.id) break;
+    slug = `${baseSlug}-${counter++}`;
+  }
+
+  const updated = await prisma.category.update({
+    where: { id: category.id },
+    data: {
+      name: nextName,
+      slug,
+      parentId: parentId === undefined ? category.parentId : parentId,
+    },
+  });
+  writeAudit(req, {
+    action: "category.update",
+    entityType: "category",
+    entityId: updated.id,
+    entityName: updated.name,
+    oldValue: { name: category.name, parentId: category.parentId },
+    newValue: { name: updated.name, parentId: updated.parentId },
+  });
+  res.json({ category: updated });
 }));
 
 // DELETE /api/categories/:id (admin) - children are removed by cascade
@@ -107,6 +192,12 @@ router.delete("/:id", requireAuth, requireAdmin, asyncHandler(async (req, res) =
     });
   }
   await prisma.category.delete({ where: { id: category.id } });
+  writeAudit(req, {
+    action: "category.delete",
+    entityType: "category",
+    entityId: category.id,
+    entityName: category.name,
+  });
   res.json({ message: "Category deleted" });
 }));
 

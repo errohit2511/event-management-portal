@@ -5,6 +5,7 @@ import { randomUUID } from "crypto";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
+import { writeAudit } from "../lib/audit";
 import { emitForceLogout } from "../lib/socket";
 import { requireAuth, type AuthRequest } from "../middleware/auth";
 import { asyncHandler } from "../middleware/async";
@@ -65,9 +66,11 @@ const registerSchema = z.object({
     .max(72, "Password must be at most 72 characters"),
   email: z.string().trim().toLowerCase().email("Enter a valid email").max(120).optional(),
   timezone: z.string().max(60).refine(isValidTimezone, "Invalid timezone").optional(),
-  // Note: no role field on purpose. A signup can never create an
-  // admin account, whatever the request body claims. The only admin
-  // is the seeded one.
+  // The role picked on the signup form. The server checks below that
+  // this role is open for signup. An admin role is never open, so
+  // nobody can sign themselves up as an admin, whatever they send.
+  roleId: z.string().max(60).optional(),
+  role: z.string().trim().toLowerCase().max(60).optional(),
 });
 
 interface SessionUser {
@@ -75,10 +78,15 @@ interface SessionUser {
   name: string | null;
   username: string;
   email: string;
-  role: string;
+  roleId: string | null;
+  role: { name: string; isAdmin: boolean } | null;
   timezone: string;
   activeSessionId: string | null;
 }
+
+const sessionUserInclude = {
+  role: { select: { name: true, isAdmin: true } },
+} as const;
 
 // Starts the one active session for an account and sends the token.
 // Shared by login and signup, so a fresh signup is logged in with
@@ -102,7 +110,7 @@ async function startSession(user: SessionUser, timezone?: string) {
   });
 
   const token = jwt.sign(
-    { userId: user.id, username: user.username, role: user.role, sessionId },
+    { userId: user.id, username: user.username, role: user.role?.name ?? "User", isAdmin: user.role?.isAdmin ?? false, sessionId },
     process.env.JWT_SECRET as string,
     { expiresIn: "7d" }
   );
@@ -116,10 +124,24 @@ function publicUser(user: SessionUser, timezone?: string) {
     name: user.name,
     username: user.username,
     email: user.email,
-    role: user.role,
+    role: user.role?.name ?? "User",
+    roleId: user.roleId,
+    isAdmin: user.role?.isAdmin ?? false,
     timezone: timezone ?? user.timezone,
   };
 }
+
+// GET /api/auth/signup-roles
+// Roles the admin has opened for the signup form. Admin roles are
+// never in this list.
+router.get("/signup-roles", asyncHandler(async (_req, res) => {
+  const roles = await prisma.role.findMany({
+    where: { showOnSignup: true, isAdmin: false },
+    select: { id: true, name: true, slug: true },
+    orderBy: { createdAt: "asc" },
+  });
+  res.json({ roles });
+}));
 
 // POST /api/auth/register
 // Creates a normal user account and logs it in straight away.
@@ -131,6 +153,28 @@ router.post("/register", registerLimiter, asyncHandler(async (req, res) => {
       .json({ error: parsed.error.issues[0]?.message ?? "Invalid input" });
   }
   const { name, username, password, timezone } = parsed.data;
+
+  // Role for the new account. Only roles the admin has opened for
+  // signup can be picked, and an admin role is never open. This is
+  // checked here on the server, not trusted from the form.
+  let signupRole = null;
+  if (parsed.data.roleId || parsed.data.role) {
+    signupRole = parsed.data.roleId
+      ? await prisma.role.findUnique({ where: { id: parsed.data.roleId } })
+      : await prisma.role.findUnique({ where: { slug: parsed.data.role } });
+    if (!signupRole || !signupRole.showOnSignup || signupRole.isAdmin) {
+      return res.status(400).json({
+        error: "That role is not available at signup. Please pick another role.",
+      });
+    }
+  } else {
+    signupRole =
+      (await prisma.role.findUnique({ where: { slug: "user" } })) ??
+      (await prisma.role.findFirst({
+        where: { showOnSignup: true, isAdmin: false },
+        orderBy: { createdAt: "asc" },
+      }));
+  }
   // Email is optional at signup. When it is not given, a local
   // placeholder keeps the unique column satisfied, the same way the
   // seeded demo accounts are set up.
@@ -157,9 +201,10 @@ router.post("/register", registerLimiter, asyncHandler(async (req, res) => {
         username,
         email,
         passwordHash: await bcrypt.hash(password, 10),
-        role: "USER",
+        roleId: signupRole?.id ?? null,
         timezone: timezone ?? "Asia/Kolkata",
       },
+      include: sessionUserInclude,
     });
   } catch (err) {
     // Two signups for the same username at the same moment: the
@@ -173,6 +218,14 @@ router.post("/register", registerLimiter, asyncHandler(async (req, res) => {
   }
 
   const { token, sessionId } = await startSession(user, timezone);
+  writeAudit(req, {
+    action: "auth.signup",
+    entityType: "auth",
+    entityId: user.id,
+    entityName: user.username,
+    newValue: { role: user.role?.name ?? "User" },
+    actor: { id: user.id, name: user.name, username: user.username },
+  });
   res.status(201).json({ token, sessionId, user: publicUser(user, timezone) });
 }));
 
@@ -186,12 +239,19 @@ router.post("/login", loginLimiter, asyncHandler(async (req, res) => {
   }
   const { username, password, timezone } = parsed.data;
 
-  const user = await prisma.user.findUnique({ where: { username } });
+  const user = await prisma.user.findUnique({ where: { username }, include: sessionUserInclude });
   if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
     return res.status(401).json({ error: "Invalid username or password" });
   }
 
   const { token, sessionId } = await startSession(user, timezone);
+  writeAudit(req, {
+    action: "auth.login",
+    entityType: "auth",
+    entityId: user.id,
+    entityName: user.username,
+    actor: { id: user.id, name: user.name, username: user.username },
+  });
   res.json({ token, sessionId, user: publicUser(user, timezone) });
 }));
 
@@ -213,11 +273,24 @@ router.get("/me", requireAuth, asyncHandler(async (req: AuthRequest, res) => {
       name: true,
       username: true,
       email: true,
-      role: true,
+      roleId: true,
+      role: { select: { name: true, isAdmin: true } },
       timezone: true,
     },
   });
-  res.json({ user });
+  if (!user) return res.status(404).json({ error: "User not found" });
+  res.json({
+    user: {
+      id: user.id,
+      name: user.name,
+      username: user.username,
+      email: user.email,
+      role: user.role?.name ?? "User",
+      roleId: user.roleId,
+      isAdmin: user.role?.isAdmin ?? false,
+      timezone: user.timezone,
+    },
+  });
 }));
 
 export default router;
