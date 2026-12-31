@@ -1,7 +1,8 @@
 // Event Management Portal - database schema
 // PostgreSQL in production (see docker-compose.yml at repo root).
-// Role is a plain string ("ADMIN" | "USER") validated in the API layer,
-// which also keeps the schema portable to other relational databases.
+// Roles live in their own table so an admin can add roles like
+// Organizer or Manager, choose which ones show on the signup form,
+// and choose which ones get the admin dashboard (isAdmin).
 
 generator client {
   provider = "prisma-client-js"
@@ -18,7 +19,10 @@ model User {
   username        String    @unique
   email           String    @unique
   passwordHash    String
-  role            String    @default("USER")
+  // Optional so an older database can move over with db push; seed
+  // and signup always set a role. No role means a normal user.
+  roleId          String?
+  role            Role?     @relation(fields: [roleId], references: [id], onDelete: SetNull)
   timezone        String    @default("Asia/Kolkata")
   // Single-session login: only the session id stored here is valid.
   // A new login replaces it and force-logs-out the previous browser.
@@ -27,6 +31,21 @@ model User {
   categories      Category[]
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
+
+  @@index([roleId])
+}
+
+model Role {
+  id           String   @id @default(cuid())
+  name         String
+  slug         String   @unique
+  // isAdmin roles get the admin dashboard. They can never be picked
+  // at signup, the API refuses it, so nobody can make themselves admin.
+  isAdmin      Boolean  @default(false)
+  showOnSignup Boolean  @default(false)
+  users        User[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 }
 
 model Category {
@@ -81,4 +100,28 @@ model EventPhoto {
   createdAt DateTime @default(now())
 
   @@index([eventId])
+}
+
+// Audit trail: who did what, on which thing, and when. Actor name and
+// username are copied at the time, so the record still makes sense
+// after that user is renamed or deleted.
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorId     String?
+  actorName   String?
+  actorUsername String?
+  action      String
+  entityType  String
+  entityId    String?
+  entityName  String?
+  oldValue    String?
+  newValue    String?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([entityType])
+  @@index([action])
+  @@index([actorId])
 }

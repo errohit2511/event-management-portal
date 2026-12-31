@@ -6,22 +6,37 @@ import bcrypt from "bcryptjs";
 // events, and seed photos served from backend/seed-assets.
 const prisma = new PrismaClient();
 
+async function upsertRole(
+  name: string,
+  slug: string,
+  isAdmin: boolean,
+  showOnSignup: boolean
+) {
+  return prisma.role.upsert({
+    where: { slug },
+    // Keep the built-in roles safe on every seed run: Admin keeps the
+    // dashboard and never shows on signup, User shows on signup.
+    update: { name, isAdmin, showOnSignup },
+    create: { name, slug, isAdmin, showOnSignup },
+  });
+}
+
 async function upsertUser(
   name: string,
   username: string,
   email: string,
   password: string,
-  role: string
+  roleId: string
 ) {
   return prisma.user.upsert({
     where: { username },
-    update: { name },
+    update: { name, roleId },
     create: {
       name,
       username,
       email,
       passwordHash: await bcrypt.hash(password, 10),
-      role,
+      roleId,
       timezone: "Asia/Kolkata",
     },
   });
@@ -41,9 +56,12 @@ async function upsertCategory(
 }
 
 async function main() {
-  const admin = await upsertUser("Portal Admin", "admin", "admin@eventportal.local", "admin123", "ADMIN");
-  const rohit = await upsertUser("Rohit Kumar", "rohit", "rohit@eventportal.local", "user123", "USER");
-  const priya = await upsertUser("Priya Sharma", "priya", "priya@eventportal.local", "user123", "USER");
+  const adminRole = await upsertRole("Admin", "admin", true, false);
+  const userRole = await upsertRole("User", "user", false, true);
+
+  const admin = await upsertUser("Portal Admin", "admin", "admin@eventportal.local", "admin123", adminRole.id);
+  const rohit = await upsertUser("Rohit Kumar", "rohit", "rohit@eventportal.local", "user123", userRole.id);
+  const priya = await upsertUser("Priya Sharma", "priya", "priya@eventportal.local", "user123", userRole.id);
 
   // Nested tree: Technology > Conferences > Developer Meetups,
   // Culture > Food Festivals, Business > Product Launches.
