@@ -52,9 +52,11 @@ The portal has two separate areas, like a real product:
   in the public list straight away, and Schedule for later, which
   keeps it hidden until the picked time. The event does not appear
   in the public list until the publish time has passed. A scheduled
-  event also has a Publish button in My events and in the admin All
-  Events list, and a published event can be unpublished again.
-  Only the owner or an admin can do either.
+  event also has a Publish button outside the row menu in My
+  events, the admin All Events list and Recent events, so it takes
+  one click. A published event has an Unpublish button in the same
+  place. Delete actions stay inside the three dot menu. Only the
+  owner or an admin can publish or unpublish.
 - **Timezone support** — publish time is stored in UTC. The list API
   takes the viewer's timezone (`?timezone=America/New_York`) and
   returns the same instant formatted in that zone, so every user
@@ -67,11 +69,13 @@ The portal has two separate areas, like a real product:
   link (`#/event/<id>`, which opens the same event again) and
   related events. A published event is visible to everyone; a
   scheduled or deleted event is visible only to its owner and to
-  admins. The public list also supports search, category chips in one
-  scrolling row (nested categories included, the picked chip is
-  filled in accent colour), sorting (newest / oldest / title),
-  a result count, and a Clear filters button whenever a filter
-  is on.
+  admins. The public list also supports search and category
+  filtering. Top level categories sit in one scrolling chip row.
+  Picking one opens its subcategories in a second row underneath,
+  so the relationship is clear without tree symbols on the chips.
+  The picked chips are filled in accent colour with a tick. Sorting
+  (newest / oldest / title), a result count, and a Clear filters
+  button whenever a filter is on are also included.
 - **Edit event API** — owner can edit their own event, admin can
   edit any event (`PUT /api/events/:id`, same validation as create).
   New photos can be added and existing ones removed in the same
@@ -87,7 +91,9 @@ The portal has two separate areas, like a real product:
   Running the seed again also repairs seed photo paths on an older
   database. An event with no photo, or a photo file that is
   missing, shows a solid colour cover with the first letter of the
-  title and its category instead of a broken image.
+  title and its category instead of a broken image. The cover image
+  stays hidden until it has loaded, so missing files do not flash
+  broken image icons or alt text on the card.
 - **Audit log**: every important action is recorded: login,
   signup, event create, edit, publish, unpublish, delete, restore,
   category add, edit and delete, user add, edit, role change and
