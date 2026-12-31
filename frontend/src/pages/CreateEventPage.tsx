@@ -249,7 +249,7 @@ export default function CreateEventPage({
                           key={ph.id}
                           className={`photo-edit${removed ? " removed" : ""}`}
                         >
-                          <img src={photoUrl(ph.url)} alt={ph.filename} />
+                          <img src={photoUrl(ph.url)} alt="" />
                           <button
                             type="button"
                             className={removed ? "" : "danger"}
@@ -290,7 +290,7 @@ export default function CreateEventPage({
                 <div className="photo-edit-grid">
                   {previews.map((ph, i) => (
                     <div key={ph.url} className="photo-edit">
-                      <img src={ph.url} alt={ph.file.name} />
+                      <img src={ph.url} alt="" />
                       <button
                         type="button"
                         className="danger"

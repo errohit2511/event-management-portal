@@ -9,11 +9,13 @@ import {
 import EventCard from "../components/EventCard";
 import { CardSkeleton, EmptyState, ErrorAlert } from "../components/ui";
 
-function flatten(categories: Category[], depth = 0): { id: string; label: string }[] {
-  return categories.flatMap((c) => [
-    { id: c.id, label: `${"— ".repeat(depth)}${c.name}` },
-    ...flatten(c.children, depth + 1),
-  ]);
+function categoryPath(categories: Category[], id: string): Category[] {
+  for (const category of categories) {
+    if (category.id === id) return [category];
+    const childPath = categoryPath(category.children, id);
+    if (childPath.length > 0) return [category, ...childPath];
+  }
+  return [];
 }
 
 export default function EventsPage({
@@ -59,8 +61,17 @@ export default function EventsPage({
     return () => clearTimeout(t);
   }, [load]);
 
-  const flatCategories = flatten(categories);
-  const activeCategory = flatCategories.find((c) => c.id === categoryId);
+  const activePath = categoryPath(categories, categoryId);
+  const activeCategory = activePath[activePath.length - 1];
+  const activeParent = activePath[activePath.length - 2];
+  // Two chip rows instead of one flattened tree. The first row is
+  // always the top-level categories. Choosing one reveals its
+  // subcategories in a second row, so the relationship is clear
+  // without tree symbols on the chips themselves.
+  const subcategoryParent = activeCategory?.children.length
+    ? activeCategory
+    : activeParent;
+  const subcategoryOptions = subcategoryParent?.children ?? [];
   const hasFilters = Boolean(search.trim() || categoryId || sort !== "newest");
   const clearFilters = () => {
     setSearch("");
@@ -129,26 +140,80 @@ export default function EventsPage({
           </label>
         </div>
         {categories.length > 0 && (
-          <div className="category-chips" role="group" aria-label="Filter by category">
-            <button
-              type="button"
-              aria-pressed={categoryId === ""}
-              className={categoryId === "" ? "active" : ""}
-              onClick={() => setCategoryId("")}
-            >
-              All categories
-            </button>
-            {flatCategories.map((c) => (
+          <div className="category-filter">
+            <div className="category-filter-head">
+              <span>Category</span>
+              {activePath.length > 0 && (
+                <span className="category-filter-path">
+                  {activePath.map((category) => category.name).join(" / ")}
+                </span>
+              )}
+            </div>
+            <div className="category-chips" role="group" aria-label="Filter by category">
               <button
-                key={c.id}
                 type="button"
-                aria-pressed={categoryId === c.id}
-                className={categoryId === c.id ? "active" : ""}
-                onClick={() => setCategoryId(categoryId === c.id ? "" : c.id)}
+                aria-pressed={categoryId === ""}
+                className={categoryId === "" ? "active" : ""}
+                onClick={() => setCategoryId("")}
               >
-                {c.label.replace(/— /g, "› ")}
+                {categoryId === "" && <span className="chip-check" aria-hidden="true">✓</span>}
+                All categories
               </button>
-            ))}
+              {categories.map((category) => {
+                const isActive = activePath[0]?.id === category.id;
+                return (
+                  <button
+                    key={category.id}
+                    type="button"
+                    aria-pressed={isActive}
+                    className={isActive ? "active" : ""}
+                    onClick={() => setCategoryId(isActive && categoryId === category.id ? "" : category.id)}
+                  >
+                    {isActive && <span className="chip-check" aria-hidden="true">✓</span>}
+                    {category.name}
+                  </button>
+                );
+              })}
+            </div>
+            {subcategoryParent && subcategoryOptions.length > 0 && (
+              <div className="subcategory-filter">
+                <span className="subcategory-filter-label">
+                  Within {subcategoryParent.name}
+                </span>
+                <div
+                  className="category-chips subcategory-chips"
+                  role="group"
+                  aria-label={`Filter within ${subcategoryParent.name}`}
+                >
+                  <button
+                    type="button"
+                    aria-pressed={categoryId === subcategoryParent.id}
+                    className={categoryId === subcategoryParent.id ? "active" : ""}
+                    onClick={() => setCategoryId(subcategoryParent.id)}
+                  >
+                    {categoryId === subcategoryParent.id && (
+                      <span className="chip-check" aria-hidden="true">✓</span>
+                    )}
+                    All {subcategoryParent.name}
+                  </button>
+                  {subcategoryOptions.map((category) => {
+                    const isActive = categoryId === category.id;
+                    return (
+                      <button
+                        key={category.id}
+                        type="button"
+                        aria-pressed={isActive}
+                        className={isActive ? "active" : ""}
+                        onClick={() => setCategoryId(isActive ? subcategoryParent.id : category.id)}
+                      >
+                        {isActive && <span className="chip-check" aria-hidden="true">✓</span>}
+                        {category.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -157,7 +222,7 @@ export default function EventsPage({
         <span>
           <strong>{events.length}</strong> event{events.length === 1 ? "" : "s"}
           {activeCategory
-            ? ` in ${activeCategory.label.replace(/— /g, "")}`
+            ? ` in ${activePath.map((category) => category.name).join(" / ")}`
             : ""}
           {search.trim() ? ` matching "${search.trim()}"` : ""}
         </span>

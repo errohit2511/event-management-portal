@@ -168,7 +168,7 @@ export default function MyEventsPage({
                     {event.photos.length > 0 ? (
                       <div className="thumbs">
                         {event.photos.map((p) => (
-                          <img key={p.id} src={photoUrl(p.url)} alt={p.filename} onError={(e) => { e.currentTarget.style.display = "none"; }} />
+                          <img key={p.id} src={photoUrl(p.url)} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} />
                         ))}
                       </div>
                     ) : (

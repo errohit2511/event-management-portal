@@ -249,7 +249,7 @@ export default function EventDetailPage({
                   <img
                     className="gallery-photo"
                     src={photoUrl(photos[Math.min(photoIndex, photos.length - 1)].url)}
-                    alt={event.title}
+                    alt=""
                     onError={() =>
                       setBrokenPhotos((prev) =>
                         new Set(prev).add(photos[Math.min(photoIndex, photos.length - 1)].id)
@@ -304,7 +304,7 @@ export default function EventDetailPage({
                   aria-pressed={i === photoIndex}
                   onClick={() => setPhotoIndex(i)}
                 >
-                  <img src={photoUrl(p.url)} alt={p.filename} loading="lazy" onError={(e) => { e.currentTarget.style.display = "none"; }} />
+                  <img src={photoUrl(p.url)} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = "none"; }} />
                 </button>
               ))}
             </div>
@@ -323,7 +323,7 @@ export default function EventDetailPage({
               <ul className="media-list">
                 {photos.map((p) => (
                   <li key={p.id}>
-                    <img src={photoUrl(p.url)} alt={p.filename} loading="lazy" onError={(e) => { e.currentTarget.style.display = "none"; }} />
+                    <img src={photoUrl(p.url)} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = "none"; }} />
                     <span className="media-name">{p.filename}</span>
                     <span className="muted small">
                       {[p.mimeType, formatBytes(p.sizeBytes)].filter(Boolean).join(" · ")}

@@ -245,7 +245,7 @@ export default function AdminEventsPage({
                           <img
                             key={p.id}
                             src={photoUrl(p.url)}
-                            alt={p.filename}
+                            alt=""
                             loading="lazy"
                             onError={(e) => { e.currentTarget.style.display = "none"; }}
                           />
